@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 TileFlow composes publication figures for researchers of any field.
 Design: `docs/superpowers/specs/2026-12-25-figure-composer-design.md`.
 
-**Live Demo**: https://tiling.webgrove.pl/
+**Live Demo**: https://tile.webgrove.pl/
 
 ## Commands
 

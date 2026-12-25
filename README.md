@@ -1,37 +1,52 @@
 # TileFlow
 
-TileFlow composes publication figures from photographs, drawings and plots.
+A figure editor for research publications. Lay photographs and micrographs out as lettered panels at their
+printed size, mark what matters, and copy a caption written from your notes. It runs in the browser, and
+images are not uploaded.
 
-![TileFlow](tileflow.png)
+**Open it: https://tile.webgrove.pl/**
 
-App is available at https://tiling.webgrove.pl/
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="public/landing/editor-dark.webp">
+  <img src="public/landing/editor-light.webp" alt="The TileFlow editor with a three-panel figure of fungi">
+</picture>
 
+A figure exported from TileFlow (photographs: CC0, from iNaturalist):
+
+![Three panels of fungi with letters, an arrow, an ellipse and a scale bar](public/landing/figure.webp)
 
 ## Features
 
-- **Editor like a design tool**: recent projects with thumbnails, project tabs, layers and assets, canvas with rulers in mm, zoom and pan, floating toolbar with keyboard shortcuts, light and dark theme
-- **Figure layouts**: rows and columns of any depth; drag a panel beside, above or below another, or swap two
-- **Templates**: one row, grid, large left, large top
-- **Non-destructive crop** per panel, with the effective DPI at print size
-- **Automatic panel letters** in several styles
-- **Physical size**: width and gap in mm, letter size in pt
-- **Preferences** (`Ctrl+,`): theme, rulers, export format, defaults for new projects, author credit
-- **Colours**: full picker with transparency for letters, marks, scale bar and inset frame; optional box behind text annotations
-- **Appearance of marks**: thin defaults, presets and a CSS-like style sheet (stroke, halo, opacity, dash, arrow head, fill, text size) applied to screen and every export
-- **Export**: PNG, LZW TIFF, SVG and PDF with an embedded font; vector files carry only cropped, masked images
-- **TIFF import** (first page; shown and exported from an 8-bit copy, original kept in the project)
-- **Pre-submission checks**: resolution, height, text size, scale bars and width against the profile
-- **Several figures per project**, autosaved in the browser, saved to and opened from `.tileflow` files
-- **Undo and redo**
-- **Image details and profiles**: editable fields, caption template and limits per field or journal, shared as JSON
-- **Captions**: built from panel letters and image details; copy for Word, LaTeX or Markdown, plus alt text and a CSV table
-- **CSV import** of image details, matched by file name
-- **GBIF name check** on request (only the name is sent)
-- **Consent and word-limit warnings**
-- **Annotations**: arrows, boxes, ellipses, outlines, filled regions, text and north arrow, with a caption legend
-- **Calibrated scale bars**, one magnified inset per panel, and opaque privacy masks
+### Layout
+- Rows and columns of any depth: drag a panel beside, above or below another, or swap two
+- Templates, non-destructive crop, automatic panel letters in several styles
+- Width and gap in mm, letter size in pt, effective DPI at print size
 
-Images stay on your computer. Design and roadmap: [docs/superpowers/specs](docs/superpowers/specs).
+### Marks
+- Arrows, boxes, ellipses, outlines, filled regions, text and north arrows, with a caption legend
+- Calibrated scale bars, one magnified inset per panel, opaque privacy masks
+- Colour picker with transparency; optional box behind text
+- Thin defaults, presets and a CSS-like style sheet for marks, applied to screen and every export
+
+### Captions and checks
+- Image details entered once per image; editable profiles per field or journal, shared as JSON
+- Captions copied as rich text, LaTeX or Markdown, plus alt text and a CSV table; CSV import
+- Species names checked against GBIF on request (only the name is sent)
+- Warnings for resolution, height, text size, scale bars, width, consent and word limits
+
+### Files and editor
+- Export to PNG, LZW TIFF, SVG and PDF with an embedded font; vector files carry only cropped, masked images
+- TIFF import (first page; used as an 8-bit copy, the original is kept in the project)
+- Several projects with several figures each, autosaved in the browser, saved to and opened from `.tileflow` files
+- Project tabs, layers and assets, rulers in mm, zoom and pan, keyboard shortcuts, undo and redo
+- Light and dark theme, preferences (`Ctrl+,`)
+
+### Limits
+- No CMYK, 16-bit output, PDF/A or PDF/X
+- Made for a desktop screen; not tested on phones
+- Project files contain the original images, including masked areas and camera data
+
+Design notes: [docs/superpowers/specs](docs/superpowers/specs).
 
 ## Getting Started
 
@@ -62,6 +77,12 @@ npm run build
 npm run serve   # landing page + app, as in the Docker image
 ```
 
+## Deployment
+
+The `Dockerfile` builds an image that serves the landing page at `/` and the app at `/tile/` on port 3000.
+`deploy/tileflow.container` is the rootless Podman Quadlet used for https://tile.webgrove.pl/ (loopback port
+8095, published through a Cloudflare tunnel).
+
 ## Technical Details
 
 - **React + TypeScript**, built with **Vite**, tested with **Vitest** (Node.js 22 or newer)
@@ -81,9 +102,4 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 
 ## License
 
-This project is licensed under the MIT License - see the LICENSE file for details.
-
-## Acknowledgments
-
-- All contributors who have helped shape TileFlow
-- The React community for providing excellent tools and resources
+This project is licensed under the MIT License - see [LICENSE](LICENSE).
