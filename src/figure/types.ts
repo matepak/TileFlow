@@ -1,3 +1,5 @@
+import { builtInProfiles, type Profile } from './profile';
+
 export type Direction = 'row' | 'column';
 
 export type LayoutNode =
@@ -30,7 +32,12 @@ export type LetterStyle = (typeof letterStyles)[number];
 export const corners = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const;
 export type Corner = (typeof corners)[number];
 
+/** `blocks` follows the layout structure; `rows` reads across the figure. */
+export const letterOrders = ['blocks', 'rows'] as const;
+export type LetterOrder = (typeof letterOrders)[number];
+
 export interface FigureStyle {
+    letterOrder: LetterOrder;
     widthMm: number;
     gapMm: number;
     dpi: number;
@@ -45,6 +52,8 @@ export interface FigureStyle {
 export interface Figure {
     id: string;
     name: string;
+    title: string;
+    note: string;
     style: FigureStyle;
     layout: LayoutNode | null;
     panels: Record<string, Panel>;
@@ -60,9 +69,14 @@ export interface Asset {
 
 export type Assets = Record<string, Asset>;
 
+/** Field values per asset id; fields of other profiles are kept. */
+export type Metadata = Record<string, Record<string, string>>;
+
 export interface Project {
     version: 1;
     figures: Figure[];
+    profile: Profile;
+    metadata: Metadata;
 }
 
 export const defaultStyle: FigureStyle = {
@@ -71,6 +85,7 @@ export const defaultStyle: FigureStyle = {
     dpi: 300,
     background: '#ffffff',
     letterStyle: 'A',
+    letterOrder: 'blocks',
     letterSizePt: 10,
     letterPosition: 'top-left',
     letterColor: '#ffffff',
@@ -84,7 +99,22 @@ export const newId = (): string =>
     Array.from(crypto.getRandomValues(new Uint8Array(8)), byte => byte.toString(16).padStart(2, '0')).join('');
 
 export const createFigure = (name: string, style: FigureStyle = defaultStyle): Figure => ({
-    id: newId(), name, style, layout: null, panels: {},
+    id: newId(), name, title: '', note: '', style, layout: null, panels: {},
 });
 
-export const createProject = (): Project => ({ version: 1, figures: [createFigure('Fig. 1')] });
+export const createProject = (): Project => ({
+    version: 1, figures: [createFigure('Fig. 1')], profile: builtInProfiles[0], metadata: {},
+});
+
+/** Fills in what projects saved by stage 1 do not have. */
+export const upgradeProject = (project: Project): Project => ({
+    ...project,
+    profile: project.profile ?? builtInProfiles[0],
+    metadata: project.metadata ?? {},
+    figures: project.figures.map(figure => ({
+        ...figure,
+        title: figure.title ?? '',
+        note: figure.note ?? '',
+        style: { ...figure.style, letterOrder: figure.style.letterOrder ?? defaultStyle.letterOrder },
+    })),
+});

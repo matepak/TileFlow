@@ -1,5 +1,5 @@
 import { usedAssets } from './projectFile';
-import type { Asset, Assets, Project } from './types';
+import { upgradeProject, type Asset, type Assets, type Project } from './types';
 
 const DB = 'tileflow';
 
@@ -53,7 +53,7 @@ export const loadStored = async (): Promise<{ project: Project; assets: Assets }
             result<Project | undefined>(transaction.objectStore('project').get('current')),
             result<Asset[]>(transaction.objectStore('assets').getAll()),
         ]);
-        return project ? { project, assets: Object.fromEntries(list.map(asset => [asset.id, asset])) } : null;
+        return project ? { project: upgradeProject(project), assets: Object.fromEntries(list.map(asset => [asset.id, asset])) } : null;
     } finally {
         db.close();
     }

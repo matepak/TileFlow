@@ -78,8 +78,7 @@ export const movePanel = (figure: Figure, id: string, targetId: string, zone: Zo
     return { ...figure, layout: normalize(layout) };
 };
 
-export const applyTemplate = (figure: Figure, template: Template): Figure => {
-    const ids = panelOrder(figure.layout);
+export const applyTemplate = (figure: Figure, template: Template, ids = panelOrder(figure.layout)): Figure => {
     if (ids.length === 0) return figure;
     const [first, ...others] = ids;
     const build = {

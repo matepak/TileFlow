@@ -8,7 +8,7 @@ import { loadStored, storeProject } from '../storage';
 import { createFigure, createProject, type Asset, type Project } from '../types';
 
 const asset: Asset = { id: 'a1', name: 'a.png', width: 4, height: 2, blob: new Blob(['pixels'], { type: 'image/png' }) };
-const project: Project = { version: 1, figures: [addPanels(createFigure('Fig. 1'), ['a1'])] };
+const project: Project = { ...createProject(), figures: [addPanels(createFigure('Fig. 1'), ['a1'])] };
 const assets = { a1: asset, unused: { ...asset, id: 'unused' } };
 
 describe('project file', () => {
@@ -21,6 +21,28 @@ describe('project file', () => {
     });
 
     const zip = (json: unknown) => new Blob([new Uint8Array(zipSync({ 'project.json': strToU8(JSON.stringify(json)) }))]);
+
+    it('opens a stage 1 file and leaves out details of unused images', async () => {
+        const { profile, metadata, ...rest } = project;
+        const figures = rest.figures.map(({ title, note, ...figure }) => figure);
+        const image = { id: 'a1', name: 'a.png', width: 4, height: 2, type: 'image/png' };
+        const old = new Blob([new Uint8Array(zipSync({
+            'project.json': strToU8(JSON.stringify({ version: 1, figures, assets: [image] })),
+            'images/a1': strToU8('pixels'),
+        }))]);
+        expect((await readProjectFile(old)).project).toEqual(project);
+
+        const noOrder = figures.map(({ style: { letterOrder, ...style }, ...figure }) => ({ ...figure, style }));
+        const older = new Blob([new Uint8Array(zipSync({
+            'project.json': strToU8(JSON.stringify({ version: 1, figures: noOrder, assets: [image] })),
+            'images/a1': strToU8('pixels'),
+        }))]);
+        expect((await readProjectFile(older)).project).toEqual(project);
+
+        const withDetails = { ...project, metadata: { a1: { description: 'kept' }, unused: { locality: 'secret' } } };
+        const back = await readProjectFile(await writeProjectFile(withDetails, assets));
+        expect(back.project.metadata).toEqual({ a1: { description: 'kept' } });
+    });
 
     it('rejects anything that is not a consistent project', async () => {
         await expect(readProjectFile(new Blob(['nope']))).rejects.toThrow(/not a TileFlow project/);

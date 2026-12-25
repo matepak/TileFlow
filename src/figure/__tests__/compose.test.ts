@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { composeFigure, cropRect, effectiveDpi, hitTest, letterFor } from '../compose';
 import { addPanels } from '../model';
-import { createFigure, defaultCrop, type Asset } from '../types';
+import { createFigure, defaultCrop, type Asset, type Figure } from '../types';
 
 const asset = (id: string, width = 400, height = 200): Asset => ({ id, name: `${id}.png`, width, height, blob: new Blob() });
 const assets = { a: asset('a'), b: asset('b') };
@@ -52,5 +52,29 @@ describe('composeFigure', () => {
 
     it('reports the resolution of the source at print size', () => {
         expect(effectiveDpi({ x: 0, y: 0, width: 1000, height: 10 }, 84.67)).toBe(300);
+    });
+});
+
+describe('letter order', () => {
+    // Two columns: tall-over-square on the left, square-over-short on the right.
+    const images = { tall: asset('tall', 100, 150), square: asset('square', 100, 100), short: asset('short', 100, 50) };
+    const columns: Figure = {
+        ...createFigure('Fig. 1'),
+        layout: { type: 'row', children: [
+            { type: 'column', children: [{ type: 'panel', id: 'l1' }, { type: 'panel', id: 'l2' }] },
+            { type: 'column', children: [{ type: 'panel', id: 'r1' }, { type: 'panel', id: 'r2' }] },
+        ] },
+        panels: Object.fromEntries(Object.entries({ l1: 'square', l2: 'tall', r1: 'tall', r2: 'square' })
+            .map(([id, assetId]) => [id, { assetId, crop: defaultCrop }])),
+    };
+    const letters = (letterOrder: 'blocks' | 'rows') =>
+        composeFigure({ ...columns, style: { ...columns.style, letterOrder } }, images, measure)!
+            .panels.map(panel => `${panel.letter!.text}=${panel.id}`);
+
+    it('goes column by column by default', () => {
+        expect(letters('blocks')).toEqual(['A=l1', 'B=l2', 'C=r1', 'D=r2']);
+    });
+    it('goes across the rows when asked', () => {
+        expect(letters('rows')).toEqual(['A=l1', 'B=r1', 'C=l2', 'D=r2']);
     });
 });

@@ -1,16 +1,21 @@
 import { useEffect, useMemo, useReducer, useState } from 'react';
 import logo from '../assets/logo.png';
+import { checkFigure } from '../figure/caption';
 import { composeFigure } from '../figure/compose';
 import { historyReducer, initHistory } from '../figure/history';
 import { addPanels, applyTemplate, movePanel, removePanel } from '../figure/model';
 import { readProjectFile, writeProjectFile } from '../figure/projectFile';
+import type { Profile } from '../figure/profile';
 import { loadStored, storeProject } from '../figure/storage';
 import { createFigure, createProject, type Assets, type Figure } from '../figure/types';
 import { downloadBlob } from '../utils/downloadBlob';
 import './app.css';
+import CaptionPanel from './CaptionPanel';
 import { FileButton } from './controls';
 import FigureView from './FigureView';
+import ImageDetails from './ImageDetails';
 import { measureText } from './measureText';
+import ProfileSettings from './ProfileSettings';
 import { readImages } from './readImages';
 import { renderPng } from './renderPng';
 import { PanelSettings, StyleSettings, TemplateSettings } from './Settings';
@@ -41,6 +46,8 @@ const App = () => {
     const ready = Object.values(figure.panels).every(panel => urls[panel.assetId]);
     const scene = useMemo(() => composeFigure(figure, assets, measureText), [figure, assets]);
     const selectedPanel = scene?.panels.find(panel => panel.id === selected);
+    // Lettering order, shared by the figure, the caption and the warnings.
+    const order = scene?.panels.map(panel => panel.id);
 
     useEffect(() => {
         loadStored().then(
@@ -69,7 +76,7 @@ const App = () => {
     useEffect(() => {
         const handleKey = (event: KeyboardEvent) => {
             if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'z') return;
-            if ((event.target as HTMLElement).matches('input[type=text], input[type=number]')) return;
+            if ((event.target as HTMLElement).matches('input[type=text], input[type=number], textarea')) return;
             event.preventDefault();
             dispatch({ type: event.shiftKey ? 'redo' : 'undo' });
         };
@@ -85,6 +92,12 @@ const App = () => {
             update: p => ({ ...p, figures: p.figures.map(f => (f.id === id ? update(f) : f)) }),
         });
     };
+
+    // Choosing a profile restyles every figure in one undoable step.
+    const applyProfile = (profile: Profile) => dispatch({
+        type: 'change',
+        update: p => ({ ...p, profile, figures: p.figures.map(f => ({ ...f, style: { ...f.style, ...profile.style } })) }),
+    });
 
     const handleImages = async (files: File[]) => {
         setBusy(true);
@@ -128,6 +141,9 @@ const App = () => {
 
     const exportPng = async () => {
         if (!scene) return;
+        const consent = checkFigure(figure, project.profile, project.metadata, order).filter(issue => issue.kind === 'consent');
+        if (consent.length > 0
+            && !confirm(`${consent.map(issue => issue.message).join('\n')}\n\nExport anyway?`)) return;
         setBusy(true);
         try {
             const name = figure.name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'figure';
@@ -193,7 +209,26 @@ const App = () => {
                         }), key)}
                     />
                 )}
-                <TemplateSettings onApply={template => change(f => applyTemplate(f, template))} />
+                {selectedPanel && (
+                    <ImageDetails
+                        key={selectedPanel.assetId}
+                        fields={project.profile.fields}
+                        values={project.metadata[selectedPanel.assetId] ?? {}}
+                        onChange={(field, value) => {
+                            const id = selectedPanel.assetId;
+                            dispatch({
+                                type: 'change',
+                                key: `meta:${id}:${field}`,
+                                update: p => ({
+                                    ...p,
+                                    metadata: { ...p.metadata, [id]: { ...p.metadata[id], [field]: value } },
+                                }),
+                            });
+                        }}
+                    />
+                )}
+                <ProfileSettings profile={project.profile} onUse={applyProfile} />
+                <TemplateSettings onApply={template => change(f => applyTemplate(f, template, order))} />
                 <StyleSettings style={figure.style}
                     onChange={(patch, key) => change(f => ({ ...f, style: { ...f.style, ...patch } }), key)} />
             </aside>
@@ -219,6 +254,16 @@ const App = () => {
                         <p className="hint">{scene.width} × {Math.round(scene.height)} mm</p>
                     </>
                 )}
+                <CaptionPanel
+                    key={figure.id}
+                    figure={figure}
+                    order={order}
+                    profile={project.profile}
+                    metadata={project.metadata}
+                    assets={assets}
+                    onText={(patch, key) => change(f => ({ ...f, ...patch }), key)}
+                    onImport={metadata => dispatch({ type: 'change', update: p => ({ ...p, metadata }) })}
+                />
                 {busy && <p className="hint">Working…</p>}
             </main>
         </div>

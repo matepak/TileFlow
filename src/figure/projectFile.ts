@@ -1,6 +1,7 @@
 import { strFromU8, strToU8, unzip, zip, type Unzipped, type Zippable } from 'fflate';
 import { panelOrder } from './model';
-import { corners, defaultStyle, letterStyles, type Assets, type Figure, type LayoutNode, type Project } from './types';
+import { parseProfile } from './profile';
+import { corners, defaultStyle, letterOrders, letterStyles, type Assets, type Figure, type LayoutNode, type Metadata, type Project, upgradeProject } from './types';
 
 /** Assets referenced by at least one panel. */
 export const usedAssets = (project: Project, assets: Assets): Assets => {
@@ -16,7 +17,10 @@ export const writeProjectFile = async (project: Project, assets: Assets): Promis
         files[`images/${asset.id}`] = [new Uint8Array(await blob.arrayBuffer()), { level: 0 }];
         list.push({ ...asset, type: blob.type });
     }
-    files['project.json'] = strToU8(JSON.stringify({ ...project, assets: list }, null, 2));
+    // Details of images that are no longer used stay out of the file.
+    const used = usedAssets(project, assets);
+    const metadata = Object.fromEntries(Object.entries(project.metadata).filter(([id]) => used[id]));
+    files['project.json'] = strToU8(JSON.stringify({ ...project, metadata, assets: list }, null, 2));
     const data = await new Promise<Uint8Array>((resolve, reject) =>
         zip(files, (error, out) => (error ? reject(error) : resolve(out))));
     return new Blob([new Uint8Array(data)], { type: 'application/zip' });
@@ -34,11 +38,22 @@ const isLayout = (node: unknown): node is LayoutNode => {
         && Array.isArray(node.children) && node.children.length > 0 && node.children.every(isLayout);
 };
 
+const checkMetadata = (metadata: unknown): Metadata => {
+    if (metadata === undefined) return {};
+    const valid = isRecord(metadata) && Object.values(metadata).every(
+        values => isRecord(values) && Object.values(values).every(value => typeof value === 'string'));
+    if (!valid) throw damaged();
+    return metadata as Metadata;
+};
+
 const checkFigure = (figure: unknown, assetIds: Set<string>): Figure => {
     if (!isRecord(figure) || typeof figure.id !== 'string' || typeof figure.name !== 'string'
         || !isRecord(figure.style) || !isRecord(figure.panels)
         || !(figure.layout === null || isLayout(figure.layout))) throw damaged();
+    if ([figure.title, figure.note].some(text => text !== undefined && typeof text !== 'string')) throw damaged();
 
+    // Files saved before the letter order existed.
+    figure.style.letterOrder ??= defaultStyle.letterOrder;
     for (const [key, fallback] of Object.entries(defaultStyle)) {
         const value = figure.style[key];
         if (typeof value !== typeof fallback) throw damaged();
@@ -46,6 +61,7 @@ const checkFigure = (figure: unknown, assetIds: Set<string>): Figure => {
     }
 
     if (!(letterStyles as readonly unknown[]).includes(figure.style.letterStyle)
+        || !(letterOrders as readonly unknown[]).includes(figure.style.letterOrder)
         || !(corners as readonly unknown[]).includes(figure.style.letterPosition)) throw damaged();
 
     const ids = panelOrder(figure.layout as LayoutNode | null);
@@ -92,5 +108,11 @@ export const readProjectFile = async (file: Blob): Promise<{ project: Project; a
         };
     }
     const assetIds = new Set(Object.keys(assets));
-    return { project: { version: 1, figures: data.figures.map(f => checkFigure(f, assetIds)) }, assets };
+    const project = upgradeProject({
+        version: 1,
+        figures: data.figures.map(f => checkFigure(f, assetIds)),
+        profile: data.profile === undefined ? undefined! : parseProfile(data.profile),
+        metadata: checkMetadata(data.metadata),
+    });
+    return { project, assets };
 };

@@ -16,6 +16,11 @@ App is available at https://tiling.webgrove.pl/
 - **Physical size**: width and gap in mm, letter size in pt, PNG with the DPI written into it
 - **Several figures per project**, autosaved in the browser, saved to and opened from `.tileflow` files
 - **Undo and redo**
+- **Image details and profiles**: editable fields, caption template and limits per field or journal, shared as JSON
+- **Captions**: built from panel letters and image details; copy for Word, LaTeX or Markdown, plus alt text and a CSV table
+- **CSV import** of image details, matched by file name
+- **GBIF name check** on request (only the name is sent)
+- **Consent and word-limit warnings**
 
 Images stay on your computer. Design and roadmap: [docs/superpowers/specs](docs/superpowers/specs).
 

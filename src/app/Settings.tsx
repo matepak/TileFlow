@@ -1,6 +1,6 @@
 import { effectiveDpi, type ScenePanel } from '../figure/compose';
 import { templates, type Template } from '../figure/model';
-import { corners, letterStyles, type Asset, type Crop, type FigureStyle } from '../figure/types';
+import { corners, letterOrders, letterStyles, type Asset, type Crop, type FigureStyle } from '../figure/types';
 import { NumberField, RangeField, SelectField } from './controls';
 
 const templateNames: Record<Template, string> = {
@@ -36,6 +36,8 @@ export const StyleSettings = ({ style, onChange }: {
             onChange={dpi => onChange({ dpi }, 'dpi')} />
         <SelectField label="Letters" value={style.letterStyle} options={letterStyles}
             onChange={letterStyle => onChange({ letterStyle }, 'letters')} />
+        <SelectField label="Letter order" value={style.letterOrder} options={letterOrders}
+            onChange={letterOrder => onChange({ letterOrder }, 'order')} />
         <SelectField label="Letter corner" value={style.letterPosition} options={corners}
             onChange={letterPosition => onChange({ letterPosition }, 'corner')} />
         <NumberField label="Letter size (pt)" value={style.letterSizePt} min={5} max={36}
