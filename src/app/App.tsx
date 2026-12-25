@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useReducer, useState } from 'react';
 import logo from '../assets/logo.png';
+import { boundsOf, freeCorner, type Annotation, type ColorName, type Point } from '../figure/annotations';
 import { checkFigure } from '../figure/caption';
 import { composeFigure } from '../figure/compose';
 import { historyReducer, initHistory } from '../figure/history';
@@ -7,9 +8,10 @@ import { addPanels, applyTemplate, movePanel, removePanel } from '../figure/mode
 import { readProjectFile, writeProjectFile } from '../figure/projectFile';
 import type { Profile } from '../figure/profile';
 import { loadStored, storeProject } from '../figure/storage';
-import { createFigure, createProject, type Assets, type Figure } from '../figure/types';
+import { createFigure, createProject, newId, type Assets, type Figure, type Panel, type Project } from '../figure/types';
 import { downloadBlob } from '../utils/downloadBlob';
 import './app.css';
+import { ImageTools, MarkSettings } from './AnnotationSettings';
 import CaptionPanel from './CaptionPanel';
 import { FileButton } from './controls';
 import FigureView from './FigureView';
@@ -19,6 +21,7 @@ import ProfileSettings from './ProfileSettings';
 import { readImages } from './readImages';
 import { renderPng } from './renderPng';
 import { PanelSettings, StyleSettings, TemplateSettings } from './Settings';
+import { toolNames, tools, type Tool } from './tools';
 import useAssetUrls from './useAssetUrls';
 
 type SaveState = 'loading' | 'saving' | 'saved' | 'failed' | 'unavailable';
@@ -39,15 +42,24 @@ const App = () => {
     const [saveState, setSaveState] = useState<SaveState>('loading');
     const [restored, setRestored] = useState(false);
     const [busy, setBusy] = useState(false);
+    const [tool, setTool] = useState<Tool>('select');
+    const [annotationId, setAnnotationId] = useState<string | null>(null);
+    const [color, setColor] = useState<ColorName>('yellow');
+    const [line, setLine] = useState<{ assetId: string; pixels: number } | null>(null);
     const urls = useAssetUrls(assets);
 
     const project = history.present;
     const figure = project.figures.find(f => f.id === figureId) ?? project.figures[0];
     const ready = Object.values(figure.panels).every(panel => urls[panel.assetId]);
-    const scene = useMemo(() => composeFigure(figure, assets, measureText), [figure, assets]);
+    const scene = useMemo(
+        () => composeFigure(figure, assets, measureText, project),
+        [figure, assets, project]
+    );
     const selectedPanel = scene?.panels.find(panel => panel.id === selected);
     // Lettering order, shared by the figure, the caption and the warnings.
     const order = scene?.panels.map(panel => panel.id);
+
+    const extras = { assets, calibrations: project.calibrations, redactions: project.redactions };
 
     useEffect(() => {
         loadStored().then(
@@ -93,6 +105,62 @@ const App = () => {
         });
     };
 
+    const changePanel = (panelId: string, update: (panel: Panel) => Panel, key?: string) => change(
+        f => (f.panels[panelId] ? { ...f, panels: { ...f.panels, [panelId]: update(f.panels[panelId]) } } : f),
+        key && `${panelId}:${key}`
+    );
+    const changeProject = (update: (p: Project) => Project) => dispatch({ type: 'change', update });
+
+    const marks = selectedPanel ? figure.panels[selectedPanel.id].annotations ?? [] : [];
+
+    const updateMarks = (panelId: string, update: (marks: Annotation[]) => Annotation[], key?: string) =>
+        changePanel(panelId, panel => ({ ...panel, annotations: update(panel.annotations ?? []) }), key);
+
+    const deleteMark = (id: string) => {
+        if (selectedPanel) updateMarks(selectedPanel.id, list => list.filter(m => m.id !== id));
+        setAnnotationId(null);
+    };
+
+    const letterCorner = figure.style.letterStyle === 'none' ? undefined : figure.style.letterPosition;
+
+    const handleDraw = (panelId: string, points: Point[]) => {
+        const { assetId } = figure.panels[panelId];
+        const region = boundsOf(points);
+        if (tool === 'calibrate') {
+            const [from, to] = [points[0], points[points.length - 1]];
+            setLine({ assetId, pixels: Math.hypot(to.x - from.x, to.y - from.y) });
+        } else if (tool === 'mask') {
+            if (region.width > 0 && region.height > 0) {
+                changeProject(p => ({
+                    ...p, redactions: { ...p.redactions, [assetId]: [...(p.redactions[assetId] ?? []), region] },
+                }));
+            }
+        } else if (tool === 'inset') {
+            if (region.width > 0 && region.height > 0) {
+                changePanel(panelId, panel => ({
+                    ...panel,
+                    inset: { region, size: 0.4, corner: freeCorner([letterCorner, panel.scaleBar?.corner]) },
+                }));
+            }
+        } else if (tool !== 'select') {
+            const id = newId();
+            const mark: Annotation = { id, type: tool, color, meaning: '', points, ...(tool === 'text' && { text: '*' }) };
+            updateMarks(panelId, list => [...list, mark]);
+            setAnnotationId(id);
+        }
+        setTool('select');
+    };
+
+    useEffect(() => {
+        const handleKey = (event: KeyboardEvent) => {
+            if (event.key !== 'Delete' || !annotationId) return;
+            if ((event.target as HTMLElement).matches('input, select, textarea')) return;
+            deleteMark(annotationId);
+        };
+        window.addEventListener('keydown', handleKey);
+        return () => window.removeEventListener('keydown', handleKey);
+    });
+
     // Choosing a profile restyles every figure in one undoable step.
     const applyProfile = (profile: Profile) => dispatch({
         type: 'change',
@@ -132,6 +200,8 @@ const App = () => {
     };
 
     const saveProject = async () => {
+        const masked = project.figures.some(f => Object.values(f.panels).some(x => project.redactions[x.assetId]?.length));
+        if (masked && !confirm('The project file keeps the original images, including everything you masked. Save it?')) return;
         try {
             downloadBlob(await writeProjectFile(project, assets), 'figures.tileflow');
         } catch (error) {
@@ -141,7 +211,7 @@ const App = () => {
 
     const exportPng = async () => {
         if (!scene) return;
-        const consent = checkFigure(figure, project.profile, project.metadata, order).filter(issue => issue.kind === 'consent');
+        const consent = checkFigure(figure, project.profile, project.metadata, order, extras).filter(issue => issue.kind === 'consent');
         if (consent.length > 0
             && !confirm(`${consent.map(issue => issue.message).join('\n')}\n\nExport anyway?`)) return;
         setBusy(true);
@@ -210,6 +280,40 @@ const App = () => {
                     />
                 )}
                 {selectedPanel && (
+                    <MarkSettings
+                        marks={marks}
+                        selected={annotationId}
+                        onSelect={setAnnotationId}
+                        onDelete={deleteMark}
+                        onChange={(id, patch, key) => {
+                            if (patch.color) setColor(patch.color);
+                            updateMarks(selectedPanel.id,
+                                list => list.map(m => (m.id === id ? { ...m, ...patch } : m)), `${id}:${key}`);
+                        }}
+                    />
+                )}
+                {selectedPanel && (
+                    <ImageTools
+                        key={selectedPanel.id}
+                        panel={figure.panels[selectedPanel.id]}
+                        source={selectedPanel.source}
+                        barCorner={freeCorner([letterCorner, figure.panels[selectedPanel.id].inset?.corner])}
+                        calibration={project.calibrations[selectedPanel.assetId]}
+                        drawnLine={line?.assetId === selectedPanel.assetId ? line.pixels : null}
+                        masks={project.redactions[selectedPanel.assetId]?.length ?? 0}
+                        onCalibrate={calibration => {
+                            changeProject(p => ({
+                                ...p, calibrations: { ...p.calibrations, [selectedPanel.assetId]: calibration },
+                            }));
+                            setLine(null);
+                        }}
+                        onPanel={(patch, key) => changePanel(selectedPanel.id, panel => ({ ...panel, ...patch }), key)}
+                        onClearMasks={() => changeProject(p => ({
+                            ...p, redactions: { ...p.redactions, [selectedPanel.assetId]: [] },
+                        }))}
+                    />
+                )}
+                {selectedPanel && (
                     <ImageDetails
                         key={selectedPanel.assetId}
                         fields={project.profile.fields}
@@ -242,6 +346,11 @@ const App = () => {
                 {scene && empty && <p className="empty">Add images to start a figure.</p>}
                 {scene && !empty && ready && (
                     <>
+                        <div className="toolbar" role="toolbar" aria-label="Tools">
+                            {tools.map(t => (
+                                <button key={t} aria-pressed={tool === t} onClick={() => setTool(t)}>{toolNames[t]}</button>
+                            ))}
+                        </div>
                         <FigureView
                             scene={scene}
                             style={figure.style}
@@ -250,6 +359,13 @@ const App = () => {
                             selected={selected}
                             onSelect={setSelected}
                             onMove={(id, target, zone) => change(f => movePanel(f, id, target, zone))}
+                            tool={tool}
+                            annotation={annotationId}
+                            onAnnotation={setAnnotationId}
+                            onDraw={handleDraw}
+                            onShift={(panelId, id, dx, dy) => updateMarks(panelId, list => list.map(m => (
+                                m.id === id ? { ...m, points: m.points.map(q => ({ x: q.x + dx, y: q.y + dy })) } : m
+                            )))}
                         />
                         <p className="hint">{scene.width} × {Math.round(scene.height)} mm</p>
                     </>
@@ -258,6 +374,7 @@ const App = () => {
                     key={figure.id}
                     figure={figure}
                     order={order}
+                    extras={extras}
                     profile={project.profile}
                     metadata={project.metadata}
                     assets={assets}

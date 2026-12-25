@@ -19,6 +19,7 @@ main { grid-area: main; min-height: 0; overflow: auto; padding: 24px; background
 button, .button { font: inherit; padding: 5px 10px; border: 1px solid #c3cbd3; border-radius: 4px; background: #fff; cursor: pointer; display: inline-block; }
 button:disabled { opacity: 0.45; cursor: default; }
 .button:focus-within { outline: 2px solid #2563eb; }
+.button { position: relative; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 .field { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0; }
@@ -46,3 +47,10 @@ button:disabled { opacity: 0.45; cursor: default; }
 .dialog textarea { box-sizing: border-box; width: 100%; }
 .field-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0; }
 .field-row input[type="text"] { width: 10rem; }
+.toolbar { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin: -12px 0 10px; }
+.toolbar [aria-pressed="true"], aside button[aria-pressed="true"] { background: #2563eb; border-color: #2563eb; color: #fff; }
+.panel.drawing { cursor: crosshair; }
+.mark[data-annotation] { cursor: move; }
+.drawing .mark { cursor: crosshair; }
+.mark.active { filter: drop-shadow(0 0 1px #2563eb) drop-shadow(0 0 1px #2563eb); }
+.preview { fill: none; stroke: #2563eb; stroke-width: 2px; stroke-dasharray: 5 3; vector-effect: non-scaling-stroke; pointer-events: none; }

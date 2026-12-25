@@ -1,7 +1,8 @@
-import { letterFor } from './compose';
+import { annotationTypes, boundsOf, convert, type Annotation } from './annotations';
+import { cropRect, letterFor, type Extras } from './compose';
 import { panelOrder } from './model';
 import type { Profile } from './profile';
-import type { Figure, Metadata } from './types';
+import type { Asset, Figure, Metadata, Rect } from './types';
 
 export interface Run {
     text: string;
@@ -65,12 +66,48 @@ const letteredPanels = (figure: Figure, order: string[]) =>
         index,
     }));
 
+const plural: Record<Annotation['type'], string> = {
+    arrow: 'arrows', box: 'boxes', ellipse: 'ellipses', outline: 'outlines', region: 'shaded areas', text: '', north: '',
+};
+
+/** True when any part of a mark is inside the crop. Without image sizes everything counts. */
+const visible = (annotation: Annotation, crop: Rect | null) => {
+    if (!crop) return true;
+    const box = boundsOf(annotation.points);
+    return box.x <= crop.x + crop.width && box.x + box.width >= crop.x
+        && box.y <= crop.y + crop.height && box.y + box.height >= crop.y;
+};
+
+const cropOf = (figure: Figure, id: string, assets?: Record<string, Asset>) => {
+    const panel = figure.panels[id];
+    const asset = assets?.[panel.assetId];
+    return asset ? cropRect(asset, panel.crop) : null;
+};
+
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** Groups equal entries and lists the panels they occur in. */
+const grouped = (entries: [string, string][]): string[] => {
+    const groups = new Map<string, Set<string>>();
+    for (const [what, letter] of entries) {
+        const letters = groups.get(what) ?? new Set<string>();
+        if (letter) letters.add(letter);
+        groups.set(what, letters);
+    }
+    return [...groups].map(([what, letters]) => (letters.size ? `${what} (${[...letters].join(', ')})` : what));
+};
+
+export interface CaptionExtras extends Partial<Extras> {
+    assets?: Record<string, Asset>;
+}
+
 /** `order` is the lettering order of the composed scene. */
 export const buildCaption = (
     figure: Figure,
     profile: Profile,
     metadata: Metadata,
-    order = panelOrder(figure.layout)
+    order = panelOrder(figure.layout),
+    extras: CaptionExtras = {}
 ): Run[] => {
     const panels = letteredPanels(figure, order);
     const described = panels.flatMap(({ assetId, letter }) => {
@@ -86,6 +123,36 @@ export const buildCaption = (
     described.forEach((panel, i) => runs.push(plain(i ? '; ' : ' '), ...panel));
     if (described.length) runs.push(plain('.'));
     if (figure.note.trim()) runs.push(plain(` ${sentence(figure.note.trim())}`));
+
+    const marks: [string, string][] = [];
+    const bars: [string, string][] = [];
+    const masked: string[] = [];
+    for (const { assetId, letter, index } of panels) {
+        const id = order[index];
+        const panel = figure.panels[id];
+        const crop = cropOf(figure, id, extras.assets);
+        for (const mark of panel.annotations ?? []) {
+            const meaning = mark.meaning.trim();
+            if (!meaning || mark.type === 'north' || !visible(mark, crop)) continue;
+            const symbol = mark.type === 'text' ? mark.text?.trim() : `${mark.color} ${plural[mark.type]}`;
+            if (symbol) marks.push([`${symbol}, ${meaning}`, letter]);
+        }
+        if (panel.scaleBar && (!extras.calibrations || extras.calibrations[assetId])) {
+            bars.push([`${panel.scaleBar.length} ${panel.scaleBar.unit}`, letter]);
+        }
+        if (extras.redactions?.[assetId]?.length) masked.push(letter);
+    }
+    if (marks.length) {
+        const list = grouped(marks).join('; ');
+        // Text marks keep their own spelling; colour names start the sentence.
+        const colourFirst = annotationTypes.some(type => plural[type] && list.split(',')[0].endsWith(plural[type]));
+        runs.push(plain(` ${sentence(colourFirst ? capital(list) : list)}`));
+    }
+    if (bars.length) runs.push(plain(` ${sentence(`Scale bars: ${grouped(bars).join('; ')}`)}`));
+    if (masked.length) {
+        const where = masked.filter(Boolean).join(', ');
+        runs.push(plain(` Parts of ${where || 'the figure'} are masked for privacy.`));
+    }
 
     const credits = new Map<string, string[]>();
     for (const { assetId, letter } of panels) {
@@ -121,7 +188,7 @@ export const toMarkdown = (runs: Run[]): string =>
     format(runs, t => t.replace(/[\\`*_[\]<>]/g, '\\$&'), t => `*${t}*`);
 
 export interface Issue {
-    kind: 'consent' | 'field' | 'length';
+    kind: 'consent' | 'field' | 'length' | 'mark';
     message: string;
 }
 
@@ -131,12 +198,28 @@ export const checkFigure = (
     figure: Figure,
     profile: Profile,
     metadata: Metadata,
-    order = panelOrder(figure.layout)
+    order = panelOrder(figure.layout),
+    extras: CaptionExtras = {}
 ): Issue[] => {
     const issues: Issue[] = [];
     for (const { assetId, letter, index } of letteredPanels(figure, order)) {
         const values = metadata[assetId] ?? {};
         const panel = letter || `Panel ${index + 1}`;
+        const id = order[index];
+        const crop = cropOf(figure, id, extras.assets);
+        for (const mark of figure.panels[id].annotations ?? []) {
+            if (mark.type === 'north') continue;
+            const name = mark.type === 'text' ? `text "${mark.text ?? ''}"` : mark.type;
+            const hidden = !visible(mark, crop);
+            if (hidden) issues.push({ kind: 'mark', message: `${panel}: ${name} is hidden by the crop` });
+            if (!mark.meaning.trim()) issues.push({ kind: 'mark', message: `${panel}: ${name} has no explanation` });
+        }
+        const bar = figure.panels[id].scaleBar;
+        const calibration = extras.calibrations?.[assetId];
+        if (bar && calibration && crop
+            && convert(bar.length, bar.unit, calibration.unit) / calibration.unitPerPx > crop.width) {
+            issues.push({ kind: 'mark', message: `${panel}: scale bar is longer than the panel` });
+        }
         for (const field of profile.fields) {
             const value = values[field.key]?.trim() ?? '';
             if (field.kind === 'consent') {
@@ -153,6 +236,6 @@ export const checkFigure = (
         if (max && count > max) issues.push({ kind: 'length', message: `${label} has ${count} words (limit ${max})` });
     };
     limit('Title', words(figure.title), profile.limits.titleWords);
-    limit('Legend', words(toPlain(buildCaption(figure, profile, metadata, order))), profile.limits.legendWords);
+    limit('Legend', words(toPlain(buildCaption(figure, profile, metadata, order, extras))), profile.limits.legendWords);
     return issues;
 };

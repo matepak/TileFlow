@@ -1,3 +1,4 @@
+import type { Annotation, Calibration, Inset, ScaleBar } from './annotations';
 import { builtInProfiles, type Profile } from './profile';
 
 export type Direction = 'row' | 'column';
@@ -24,6 +25,9 @@ export interface Crop {
 export interface Panel {
     assetId: string;
     crop: Crop;
+    annotations?: Annotation[];
+    scaleBar?: ScaleBar;
+    inset?: Inset;
 }
 
 export const letterStyles = ['A', 'A)', '(a)', 'a', 'none'] as const;
@@ -36,7 +40,11 @@ export type Corner = (typeof corners)[number];
 export const letterOrders = ['blocks', 'rows'] as const;
 export type LetterOrder = (typeof letterOrders)[number];
 
+export const barLabels = ['labelled', 'mute'] as const;
+
 export interface FigureStyle {
+    lineWidthPt: number;
+    scaleBarLabel: (typeof barLabels)[number];
     letterOrder: LetterOrder;
     widthMm: number;
     gapMm: number;
@@ -77,6 +85,9 @@ export interface Project {
     figures: Figure[];
     profile: Profile;
     metadata: Metadata;
+    /** Per asset: real size of a pixel, and areas hidden wherever the image is used. */
+    calibrations: Record<string, Calibration>;
+    redactions: Record<string, Rect[]>;
 }
 
 export const defaultStyle: FigureStyle = {
@@ -86,6 +97,8 @@ export const defaultStyle: FigureStyle = {
     background: '#ffffff',
     letterStyle: 'A',
     letterOrder: 'blocks',
+    lineWidthPt: 1.5,
+    scaleBarLabel: 'labelled',
     letterSizePt: 10,
     letterPosition: 'top-left',
     letterColor: '#ffffff',
@@ -104,17 +117,20 @@ export const createFigure = (name: string, style: FigureStyle = defaultStyle): F
 
 export const createProject = (): Project => ({
     version: 1, figures: [createFigure('Fig. 1')], profile: builtInProfiles[0], metadata: {},
+    calibrations: {}, redactions: {},
 });
 
-/** Fills in what projects saved by stage 1 do not have. */
+/** Fills in what projects saved by earlier stages do not have. */
 export const upgradeProject = (project: Project): Project => ({
     ...project,
     profile: project.profile ?? builtInProfiles[0],
     metadata: project.metadata ?? {},
+    calibrations: project.calibrations ?? {},
+    redactions: project.redactions ?? {},
     figures: project.figures.map(figure => ({
         ...figure,
         title: figure.title ?? '',
         note: figure.note ?? '',
-        style: { ...figure.style, letterOrder: figure.style.letterOrder ?? defaultStyle.letterOrder },
+        style: { ...defaultStyle, ...figure.style },
     })),
 });

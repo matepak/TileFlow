@@ -1,6 +1,7 @@
+import { annotationShapes, convert, corners4, type Point, type Shape } from './annotations';
 import { layoutTree } from './layout';
 import { panelOrder, type Zone } from './model';
-import type { Asset, Assets, Crop, Figure, LetterStyle, Rect } from './types';
+import type { Asset, Assets, Corner, Crop, Figure, FigureStyle, LetterStyle, Panel, Project, Rect } from './types';
 
 export const FONT_FAMILY = 'Arial, Helvetica, sans-serif';
 
@@ -31,7 +32,89 @@ export interface ScenePanel {
     /** Visible part of the source image, in its pixels. */
     source: Rect;
     letter: { text: string; fontSize: number; box: Rect } | null;
+    /** Drawn over the image in this order, clipped to the panel. */
+    shapes: Shape[];
 }
+
+export type Extras = Pick<Project, 'calibrations' | 'redactions'>;
+const noExtras: Extras = { calibrations: {}, redactions: {} };
+
+const inCorner = (rect: Rect, corner: Corner, width: number, height: number, margin = 0): Rect => {
+    const [vertical, horizontal] = corner.split('-');
+    return {
+        x: horizontal === 'left' ? rect.x + margin : rect.x + rect.width - width - margin,
+        y: vertical === 'top' ? rect.y + margin : rect.y + rect.height - height - margin,
+        width,
+        height,
+    };
+};
+
+const mapper = (source: Rect, rect: Rect) => (p: Point): Point => ({
+    x: rect.x + ((p.x - source.x) * rect.width) / source.width,
+    y: rect.y + ((p.y - source.y) * rect.height) / source.height,
+});
+
+/** Opaque boxes over the masked areas that fall inside a view of the image. */
+const maskShapes = (masks: Rect[], source: Rect, rect: Rect): Shape[] => {
+    const at = mapper(source, rect);
+    // A little larger than asked, so resampling cannot leave a readable edge.
+    const margin = 0.1;
+    return masks.flatMap(mask => {
+        const a = at(mask);
+        const b = at({ x: mask.x + mask.width, y: mask.y + mask.height });
+        const x = Math.max(a.x - margin, rect.x);
+        const y = Math.max(a.y - margin, rect.y);
+        const width = Math.min(b.x + margin, rect.x + rect.width) - x;
+        const height = Math.min(b.y + margin, rect.y + rect.height) - y;
+        return width > 0 && height > 0
+            ? [{ kind: 'polygon' as const, id: 'mask', points: corners4({ x, y, width, height }), fill: '#000000', width: 0 }]
+            : [];
+    });
+};
+
+const panelShapes = (panel: Panel, rect: Rect, source: Rect, style: FigureStyle, extras: Extras, measure: Measure): Shape[] => {
+    const at = mapper(source, rect);
+    const line = ptToMm(style.lineWidthPt);
+    const textSize = ptToMm(style.letterSizePt);
+    const masks = extras.redactions[panel.assetId] ?? [];
+    const shapes = [
+        ...maskShapes(masks, source, rect),
+        ...(panel.annotations ?? []).flatMap(a => annotationShapes(a, at, line, textSize)),
+    ];
+
+    const { inset, scaleBar } = panel;
+    if (inset) {
+        const width = rect.width * inset.size;
+        const view = inCorner(rect, inset.corner, width, (width * inset.region.height) / inset.region.width);
+        const from = at(inset.region);
+        const to = at({ x: inset.region.x + inset.region.width, y: inset.region.y + inset.region.height });
+        shapes.push(
+            { kind: 'polygon', id: 'inset-source', stroke: '#ffffff', width: line,
+                points: corners4({ x: from.x, y: from.y, width: to.x - from.x, height: to.y - from.y }) },
+            { kind: 'image', id: 'inset', rect: view, source: inset.region },
+            ...maskShapes(masks, inset.region, view),
+            { kind: 'polygon', id: 'inset-frame', stroke: '#ffffff', width: line, points: corners4(view) },
+        );
+    }
+
+    const calibration = extras.calibrations[panel.assetId];
+    if (scaleBar && calibration) {
+        const pixels = convert(scaleBar.length, scaleBar.unit, calibration.unit) / calibration.unitPerPx;
+        const length = (pixels * rect.width) / source.width;
+        const labelled = style.scaleBarLabel === 'labelled';
+        const label = `${scaleBar.length} ${scaleBar.unit}`;
+        const width = Math.max(length, labelled ? measure(label, textSize) : 0);
+        const box = inCorner(rect, scaleBar.corner, width, line * 2 + (labelled ? textSize * 1.2 : 0), textSize * 0.6);
+        const x = box.x + (width - length) / 2;
+        const y = box.y + box.height - line;
+        shapes.push({ kind: 'line', id: 'scale-bar', points: [{ x, y }, { x: x + length, y }], color: '#ffffff', width: line * 2 });
+        if (labelled) {
+            shapes.push({ kind: 'text', id: 'scale-bar', text: label, size: textSize, color: '#ffffff',
+                at: { x: box.x + width / 2, y: box.y + textSize * 0.6 } });
+        }
+    }
+    return shapes;
+};
 
 /** A composed figure in millimetres; the screen view and the export both draw it. */
 export interface Scene {
@@ -55,7 +138,12 @@ const acrossRows = (ids: string[], rects: Record<string, Rect>): string[] => {
 };
 
 /** Returns null when the layout cannot fit the chosen width and gap. */
-export const composeFigure = (figure: Figure, assets: Assets, measure: Measure): Scene | null => {
+export const composeFigure = (
+    figure: Figure,
+    assets: Assets,
+    measure: Measure,
+    extras: Extras = noExtras
+): Scene | null => {
     const { style, layout, panels } = figure;
     if (!layout) return { width: style.widthMm, height: 0, panels: [] };
 
@@ -77,20 +165,10 @@ export const composeFigure = (figure: Figure, assets: Assets, measure: Measure):
             let letter: ScenePanel['letter'] = null;
             if (text) {
                 const width = measure(text, fontSize) + fontSize * 0.6;
-                const height = fontSize * 1.4;
-                const [vertical, horizontal] = style.letterPosition.split('-');
-                letter = {
-                    text,
-                    fontSize,
-                    box: {
-                        x: horizontal === 'left' ? rect.x : rect.x + rect.width - width,
-                        y: vertical === 'top' ? rect.y : rect.y + rect.height - height,
-                        width,
-                        height,
-                    },
-                };
+                letter = { text, fontSize, box: inCorner(rect, style.letterPosition, width, fontSize * 1.4) };
             }
-            return { id, assetId: panels[id].assetId, rect, source: sources[id], letter };
+            const shapes = panelShapes(panels[id], rect, sources[id], style, extras, measure);
+            return { id, assetId: panels[id].assetId, rect, source: sources[id], letter, shapes };
         }),
     };
 };

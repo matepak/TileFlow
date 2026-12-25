@@ -44,6 +44,23 @@ describe('project file', () => {
         expect(back.project.metadata).toEqual({ a1: { description: 'kept' } });
     });
 
+    it('keeps marks, calibration and masks, and rejects malformed ones', async () => {
+        const [figure] = project.figures;
+        const [id] = Object.keys(figure.panels);
+        const mark = { id: 'm', type: 'arrow' as const, color: 'yellow' as const, meaning: 'gills', points: [{ x: 0, y: 0 }, { x: 1, y: 1 }] };
+        const marked = (annotation: unknown) => ({
+            ...project,
+            figures: [{ ...figure, panels: { [id]: { ...figure.panels[id], annotations: [annotation] } } }],
+            calibrations: { a1: { unitPerPx: 2, unit: 'mm' as const } },
+            redactions: { a1: [{ x: 0, y: 0, width: 1, height: 1 }] },
+        });
+        const good = marked(mark) as Project;
+        expect((await readProjectFile(await writeProjectFile(good, assets))).project).toEqual(good);
+        for (const bad of [{ ...mark, color: 'url(x)' }, { ...mark, points: [] }, { ...mark, type: 'script' }]) {
+            await expect(readProjectFile(await writeProjectFile(marked(bad) as Project, assets))).rejects.toThrow(/damaged/);
+        }
+    });
+
     it('rejects anything that is not a consistent project', async () => {
         await expect(readProjectFile(new Blob(['nope']))).rejects.toThrow(/not a TileFlow project/);
         await expect(readProjectFile(zip({ version: 99 }))).rejects.toThrow(/version/);

@@ -41,10 +41,10 @@ export const builtInProfiles: Profile[] = [
         style: { ...style, widthMm: 167 }, limits: { titleWords: 15, legendWords: 300 },
         fields: [
             field('taxon', 'Taxon', false, 'taxon'), field('localName', 'Local name'), field('description', 'Description'),
-            field('voucher', 'Voucher'), field('locality', 'Locality'), field('date', 'Date'), field('scaleBar', 'Scale bar'),
+            field('voucher', 'Voucher'), field('locality', 'Locality'), field('date', 'Date'),
             ...credit,
         ],
-        caption: caption('[{localName} ][(*{taxon}*)][, {description}][, voucher {voucher}][, scale bar = {scaleBar}]'),
+        caption: caption('[{localName} ][(*{taxon}*)][, {description}][, voucher {voucher}]'),
     },
     {
         id: 'ethnobiology', name: 'Ethnobiology (BMC)', style, limits: { titleWords: 15, legendWords: 300 },

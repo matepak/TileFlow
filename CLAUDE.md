@@ -23,8 +23,8 @@ node server.cjs    # Express server (serves landing + React app)
 TypeScript + React, built with Vite. Node 22+.
 
 - **src/figure/** - pure core, units in mm: `types`, `model` (panel operations), `layout` (row/column tree),
-  `compose` (the `Scene` that screen and export share), `profile`, `caption`, `csv`, `history`, `projectFile`, `storage`
-- **src/app/** - React UI; `FigureView` draws the scene in SVG, `renderPng` on canvas
+  `compose` (the `Scene` that screen and export share), `annotations` (marks, scale bars; points in source pixels), `profile`, `caption`, `csv`, `history`, `projectFile`, `storage`
+- **src/app/** - React UI; `FigureView` draws the scene in SVG, `renderPng` on canvas (`Shapes.tsx` and `drawShape.ts` are twins and must change together)
 
 Source images are never modified; letters are derived from reading order.
 

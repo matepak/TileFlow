@@ -12,6 +12,10 @@ class FakeImage {
 }
 
 beforeAll(() => {
+    // jsdom has no PointerEvent, so coordinates would be dropped.
+    vi.stubGlobal('PointerEvent', class extends MouseEvent {});
+    // jsdom only captures pointers it created itself.
+    Element.prototype.setPointerCapture = () => {};
     let n = 0;
     vi.stubGlobal('Image', FakeImage);
     HTMLCanvasElement.prototype.getContext = (() => null) as never;
@@ -148,5 +152,43 @@ describe('App', () => {
         fireEvent.change(order, { target: { value: 'rows' } });
         expect((screen.getByLabelText('Letter order') as HTMLSelectElement).value).toBe('rows');
         expect(panels()).toEqual(['Panel A: one.png', 'Panel B: two.png', 'Panel C: three.png', 'Panel D: four.png']);
+    });
+
+    const figureBox = () => {
+        vi.spyOn(SVGElement.prototype, 'getBoundingClientRect').mockReturnValue(
+            { left: 0, top: 0, width: 1700, height: 1275, right: 1700, bottom: 1275 } as DOMRect);
+    };
+    const drawOn = (name: string, from: [number, number], to: [number, number]) => {
+        const panel = screen.getByRole('button', { name });
+        const svg = (panel as unknown as SVGElement).ownerSVGElement!;
+        fireEvent.pointerDown(panel, { button: 0, clientX: from[0], clientY: from[1] });
+        fireEvent.pointerMove(svg, { clientX: to[0], clientY: to[1] });
+        fireEvent.pointerUp(svg, { clientX: to[0], clientY: to[1] });
+    };
+
+    it('draws an arrow, explains it in the caption and deletes it', async () => {
+        figureBox();
+        await start();
+        add('one.png');
+        await screen.findByRole('button', { name: 'Panel A: one.png' });
+        fireEvent.click(screen.getByRole('button', { name: 'Arrow' }));
+        drawOn('Panel A: one.png', [100, 100], [600, 500]);
+        fireEvent.change(screen.getByLabelText('Meaning'), { target: { value: 'gills' } });
+        expect(screen.getByRole('region', { name: 'Caption' }).textContent).toContain('arrows, gills (A)');
+        fireEvent.click(screen.getByRole('button', { name: 'Delete annotation' }));
+        expect(screen.queryByLabelText('Meaning')).toBeNull();
+    });
+
+    it('calibrates an image and adds a scale bar', async () => {
+        figureBox();
+        await start();
+        add('one.png');
+        await screen.findByRole('button', { name: 'Panel A: one.png' });
+        fireEvent.click(screen.getByRole('button', { name: 'Calibrate' }));
+        drawOn('Panel A: one.png', [0, 600], [850, 600]); // half of the 400 px wide image
+        fireEvent.change(screen.getByLabelText('Length of the drawn line'), { target: { value: '10' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Set calibration' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Add scale bar' }));
+        expect(screen.getByRole('region', { name: 'Caption' }).textContent).toContain('Scale bars: 2 mm (A).');
     });
 });
