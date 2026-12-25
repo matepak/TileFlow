@@ -9,11 +9,15 @@ App is available at https://tiling.webgrove.pl/
 
 ## Features
 
+- **Editor like a design tool**: recent projects with thumbnails, project tabs, layers and assets, canvas with rulers in mm, zoom and pan, floating toolbar with keyboard shortcuts, light and dark theme
 - **Figure layouts**: rows and columns of any depth; drag a panel beside, above or below another, or swap two
 - **Templates**: one row, grid, large left, large top
 - **Non-destructive crop** per panel, with the effective DPI at print size
 - **Automatic panel letters** in several styles
 - **Physical size**: width and gap in mm, letter size in pt
+- **Preferences** (`Ctrl+,`): theme, rulers, export format, defaults for new projects, author credit
+- **Colours**: full picker with transparency for letters, marks, scale bar and inset frame; optional box behind text annotations
+- **Appearance of marks**: thin defaults, presets and a CSS-like style sheet (stroke, halo, opacity, dash, arrow head, fill, text size) applied to screen and every export
 - **Export**: PNG, LZW TIFF, SVG and PDF with an embedded font; vector files carry only cropped, masked images
 - **TIFF import** (first page; shown and exported from an 8-bit copy, original kept in the project)
 - **Pre-submission checks**: resolution, height, text size, scale bars and width against the profile

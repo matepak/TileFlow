@@ -8,6 +8,8 @@ import type { Tool } from './tools';
 
 interface Props {
     scene: Scene;
+    /** Screen pixels per millimetre. */
+    zoom: number;
     style: FigureStyle;
     assets: Assets;
     urls: Record<string, string>;
@@ -49,7 +51,7 @@ const toSource = ({ rect, source }: ScenePanel, p: Point): Point => ({
 });
 
 const FigureView = ({
-    scene, style, assets, urls, selected, onSelect, onMove, tool, annotation, onAnnotation, onDraw, onShift,
+    scene, zoom, style, assets, urls, selected, onSelect, onMove, tool, annotation, onAnnotation, onDraw, onShift,
 }: Props) => {
     const svgRef = useRef<SVGSVGElement>(null);
     const gesture = useRef<Gesture | null>(null);
@@ -131,12 +133,7 @@ const FigureView = ({
             ref={svgRef}
             className="figure"
             viewBox={`0 0 ${scene.width} ${scene.height}`}
-            style={{
-                aspectRatio: `${scene.width} / ${scene.height}`,
-                // Fits the whole figure in the window, however tall it is.
-                width: `min(100%, 1000px, (100vh - 230px) * ${scene.width / scene.height})`,
-                background: style.background,
-            }}
+            style={{ width: scene.width * zoom, height: scene.height * zoom, background: style.background }}
             onPointerMove={handleMove}
             onPointerUp={handleUp}
             onPointerCancel={endGesture}

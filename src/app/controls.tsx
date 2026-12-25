@@ -52,11 +52,14 @@ export const RangeField = ({ label, value, min, max, step, onChange }: {
     );
 };
 
-export const FileButton = ({ label, accept, multiple, onFiles }: {
+export const FileButton = ({ label, accept, multiple, onFiles, children, iconOnly }: {
     label: string; accept: string; multiple?: boolean; onFiles: (files: File[]) => void;
+    /** An icon shown before the label, or instead of it. */
+    children?: React.ReactNode; iconOnly?: boolean;
 }) => (
-    <label className="button">
-        {label}
+    <label className={iconOnly ? 'button icon' : 'button'} title={label}>
+        {children}
+        {!iconOnly && label}
         <input
             type="file"
             className="visually-hidden"

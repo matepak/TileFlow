@@ -1,6 +1,7 @@
 import { effectiveDpi, type ScenePanel } from '../figure/compose';
 import { templates, type Template } from '../figure/model';
 import { barLabels, corners, letterOrders, letterStyles, type Asset, type Crop, type FigureStyle } from '../figure/types';
+import ColorField from './ColorField';
 import { NumberField, RangeField, SelectField } from './controls';
 
 const templateNames: Record<Template, string> = {
@@ -27,7 +28,7 @@ export const StyleSettings = ({ style, onChange }: {
     onChange: (patch: Partial<FigureStyle>, key: string) => void;
 }) => (
     <section>
-        <h2>Figure</h2>
+        <h2>Size and lettering</h2>
         <NumberField label="Width (mm)" value={style.widthMm} min={20} max={500}
             onChange={widthMm => onChange({ widthMm }, 'width')} />
         <NumberField label="Gap (mm)" value={style.gapMm} min={0} max={30} step={0.5}
@@ -36,8 +37,6 @@ export const StyleSettings = ({ style, onChange }: {
             onChange={dpi => onChange({ dpi }, 'dpi')} />
         <SelectField label="Letters" value={style.letterStyle} options={letterStyles}
             onChange={letterStyle => onChange({ letterStyle }, 'letters')} />
-        <NumberField label="Line width (pt)" value={style.lineWidthPt} min={0.25} max={8} step={0.25}
-            onChange={lineWidthPt => onChange({ lineWidthPt }, 'line')} />
         <SelectField label="Scale bar text" value={style.scaleBarLabel} options={barLabels}
             onChange={scaleBarLabel => onChange({ scaleBarLabel }, 'barLabel')} />
         <SelectField label="Letter order" value={style.letterOrder} options={letterOrders}
@@ -48,11 +47,8 @@ export const StyleSettings = ({ style, onChange }: {
             onChange={letterSizePt => onChange({ letterSizePt }, 'letterSize')} />
         {([['letterColor', 'Letter colour'], ['letterBackground', 'Letter box'], ['background', 'Background']] as const)
             .map(([key, label]) => (
-                <div className="field" key={key}>
-                    <label htmlFor={key}>{label}</label>
-                    <input id={key} type="color" value={style[key]}
-                        onChange={event => onChange({ [key]: event.target.value }, key)} />
-                </div>
+                <ColorField key={key} label={label} value={style[key]} opaque={key === 'background'}
+                    onChange={color => onChange({ [key]: color }, key)} />
             ))}
     </section>
 );

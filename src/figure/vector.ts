@@ -1,4 +1,5 @@
-import { haloFor, type Point, type Shape } from './annotations';
+import type { Halo, Point, Shape } from './annotations';
+import { splitAlpha } from './color';
 import { FONT_FAMILY, type Scene, type ScenePanel } from './compose';
 import type { FigureStyle, Rect } from './types';
 
@@ -57,35 +58,63 @@ const path = (points: Point[]) => points.map(p => `${p.x},${p.y}`).join(' ');
 
 const image = (rect: Rect, href: string) => element('image', { ...rect, preserveAspectRatio: 'none', href });
 
+const writing = (shape: Extract<Shape, { kind: 'text' }>) => text(shape.at, shape.text, shape.size, shape.color, shape);
+
 // Halos are separate elements: not every editor supports paint-order.
-const text = (at: Point, content: string, size: number, fill: string, halo?: string) => {
+const text = (at: Point, content: string, size: number, fill: string, { halo, opacity = 1 }: Paint = {}) => {
     const base = {
         x: at.x, y: at.y + size * 0.35, 'font-size': size, 'font-family': FONT_FAMILY,
         'font-weight': 'bold', 'text-anchor': 'middle',
     };
     const outline = halo
-        ? element('text', { ...base, fill: halo, stroke: halo, 'stroke-width': size * 0.18, 'stroke-linejoin': 'round' }, escape(content))
+        ? element('text', {
+            ...base, fill: halo.color, stroke: halo.color, 'stroke-width': halo.width * 2, 'stroke-linejoin': 'round',
+            'fill-opacity': halo.opacity * opacity, 'stroke-opacity': halo.opacity * opacity,
+        }, escape(content))
         : '';
-    return outline + element('text', { ...base, fill }, escape(content));
+    const [rgb, alpha] = splitAlpha(fill);
+    return outline + element('text', { ...base, fill: rgb, 'fill-opacity': alpha * opacity }, escape(content));
 };
 
-const outlined = (name: string, geometry: Record<string, string | number>, color: string, width: number) =>
-    [[haloFor(color), width * 1.7], [color, width]].map(([stroke, strokeWidth]) =>
-        element(name, { ...geometry, fill: 'none', stroke, 'stroke-width': strokeWidth, 'stroke-linejoin': 'round' })).join('');
+interface Paint {
+    halo?: Halo;
+    opacity?: number;
+    dash?: number[];
+}
+
+const stroked = (name: string, geometry: Record<string, string | number>, color: string, width: number,
+    { halo, opacity = 1, dash }: Paint) => {
+    const [rgb, alpha] = splitAlpha(color);
+    const one = (stroke: string, strokeWidth: number, strokeOpacity: number) => element(name, {
+        ...geometry, fill: 'none', stroke, 'stroke-width': strokeWidth, 'stroke-opacity': strokeOpacity,
+        'stroke-linejoin': 'round', ...(dash && { 'stroke-dasharray': dash.join(' ') }),
+    });
+    return (halo ? one(halo.color, width + halo.width * 2, halo.opacity * opacity) : '')
+        + (width > 0 ? one(rgb, width, alpha * opacity) : '');
+};
 
 const shapeSvg = (shape: Exclude<Shape, { kind: 'image' }>): string => {
+    const filled = (name: string, geometry: Record<string, string | number>, color: string, amount = 1) => {
+        const [rgb, alpha] = splitAlpha(color);
+        return element(name, { ...geometry, fill: rgb, 'fill-opacity': alpha * amount * (shape.opacity ?? 1) });
+    };
     switch (shape.kind) {
         case 'text':
-            return text(shape.at, shape.text, shape.size, shape.color, haloFor(shape.color));
+            return writing(shape);
         case 'line':
-            return outlined('polyline', { points: path(shape.points) }, shape.color, shape.width);
-        case 'ellipse':
-            return outlined('ellipse', { cx: shape.center.x, cy: shape.center.y, rx: shape.rx, ry: shape.ry }, shape.color, shape.width);
-        case 'polygon':
-            return (shape.fill
-                ? element('polygon', { points: path(shape.points), fill: shape.fill, 'fill-opacity': shape.fillOpacity ?? 1 })
-                : '')
-                + (shape.stroke ? outlined('polygon', { points: path(shape.points) }, shape.stroke, shape.width) : '');
+            return stroked('polyline', { points: path(shape.points) }, shape.color, shape.width, shape);
+        case 'ellipse': {
+            const geometry = { cx: shape.center.x, cy: shape.center.y, rx: shape.rx, ry: shape.ry };
+            return (shape.fill ? filled('ellipse', geometry, shape.fill, shape.fillOpacity) : '')
+                + stroked('ellipse', geometry, shape.color, shape.width, shape);
+        }
+        case 'polygon': {
+            const geometry = { points: path(shape.points) };
+            const fill = shape.fill ? filled('polygon', geometry, shape.fill, shape.fillOpacity) : '';
+            return shape.stroke
+                ? fill + stroked('polygon', geometry, shape.stroke, shape.width, shape)
+                : stroked('polygon', geometry, shape.fill!, 0, shape) + fill;
+        }
     }
 };
 
@@ -100,7 +129,7 @@ export const toSvg = (scene: Scene, style: FigureStyle, hrefs: string[][]): stri
         if (!letter) return clipped;
         const { box } = letter;
         const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-        return clipped + element('rect', { ...box, fill: style.letterBackground })
+        return clipped + element('rect', { ...box, fill: splitAlpha(style.letterBackground)[0], 'fill-opacity': splitAlpha(style.letterBackground)[1] })
             + text(center, letter.text, letter.fontSize, style.letterColor);
     });
     return element('svg', {

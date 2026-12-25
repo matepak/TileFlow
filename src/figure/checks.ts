@@ -26,9 +26,9 @@ export const checkScene = (scene: Scene, figure: Figure, profile: Profile): Issu
     if (maxHeightMm && scene.height > maxHeightMm) {
         quality(`Height is ${Math.round(scene.height)} mm (limit ${maxHeightMm} mm)`);
     }
-    if (figure.style.letterSizePt < minTextPt) {
-        quality(`Text is ${figure.style.letterSizePt} pt (minimum ${minTextPt} pt)`);
-    }
+    const sizes = scene.panels.flatMap(p => p.shapes.flatMap(s => (s.kind === 'text' ? [(s.size * 72) / 25.4] : [])));
+    const smallest = Math.round(Math.min(figure.style.letterSizePt, ...sizes) * 10) / 10;
+    if (smallest < minTextPt) quality(`Text is ${smallest} pt (minimum ${minTextPt} pt)`);
     if (figure.style.widthMm !== profile.style.widthMm) {
         quality(`Width is ${figure.style.widthMm} mm; the profile expects ${profile.style.widthMm} mm`);
     }
