@@ -69,6 +69,17 @@ const ProfileEditor = ({ profile, onApply, onClose }: Props) => {
                 <NumberField label="Legend word limit (0 = none)" value={draft.limits.legendWords} min={0} max={5000}
                     onChange={legendWords => patch({ limits: { ...draft.limits, legendWords } })} />
 
+                {([['maxHeightMm', 'Maximum height (mm, 0 = none)', 1000], ['minDpi', 'Minimum image DPI (0 = none)', 2400],
+                    ['minTextPt', 'Minimum text size (pt, 0 = none)', 36]] as const).map(([key, label, max]) => (
+                    <NumberField key={key} label={label} value={draft.limits[key]} min={0} max={max}
+                        onChange={value => patch({ limits: { ...draft.limits, [key]: value } })} />
+                ))}
+                <label>
+                    <input type="checkbox" checked={draft.requireScale}
+                        onChange={e => patch({ requireScale: e.target.checked })} />
+                    Every panel needs a scale bar
+                </label>
+
                 <h2>Fields</h2>
                 {draft.fields.map((field, index) => (
                     <div className="field-row" key={index}>

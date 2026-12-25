@@ -13,7 +13,10 @@ App is available at https://tiling.webgrove.pl/
 - **Templates**: one row, grid, large left, large top
 - **Non-destructive crop** per panel, with the effective DPI at print size
 - **Automatic panel letters** in several styles
-- **Physical size**: width and gap in mm, letter size in pt, PNG with the DPI written into it
+- **Physical size**: width and gap in mm, letter size in pt
+- **Export**: PNG, LZW TIFF, SVG and PDF with an embedded font; vector files carry only cropped, masked images
+- **TIFF import** (first page; shown and exported from an 8-bit copy, original kept in the project)
+- **Pre-submission checks**: resolution, height, text size, scale bars and width against the profile
 - **Several figures per project**, autosaved in the browser, saved to and opened from `.tileflow` files
 - **Undo and redo**
 - **Image details and profiles**: editable fields, caption template and limits per field or journal, shared as JSON
@@ -58,7 +61,8 @@ npm run serve   # landing page + app, as in the Docker image
 ## Technical Details
 
 - **React + TypeScript**, built with **Vite**, tested with **Vitest** (Node.js 22 or newer)
-- **SVG** on screen, **Canvas** for PNG export
+- **SVG** on screen; **Canvas**, **pdf-lib** and own TIFF/SVG writers for export; **utif2** for TIFF import
+- Liberation Sans Bold is bundled for PDF export (SIL OFL, `src/assets/fonts`)
 - **IndexedDB** autosave, **fflate** for project files
 
 ## Contributing

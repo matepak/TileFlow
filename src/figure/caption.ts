@@ -188,7 +188,7 @@ export const toMarkdown = (runs: Run[]): string =>
     format(runs, t => t.replace(/[\\`*_[\]<>]/g, '\\$&'), t => `*${t}*`);
 
 export interface Issue {
-    kind: 'consent' | 'field' | 'length' | 'mark';
+    kind: 'consent' | 'field' | 'length' | 'mark' | 'quality';
     message: string;
 }
 
