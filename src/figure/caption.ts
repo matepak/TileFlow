@@ -1,4 +1,4 @@
-import { annotationTypes, boundsOf, convert, type Annotation } from './annotations';
+import { colorHex, colorName, annotationTypes, boundsOf, convert, type Annotation } from './annotations';
 import { cropRect, letterFor, type Extras } from './compose';
 import { panelOrder } from './model';
 import type { Profile } from './profile';
@@ -134,7 +134,7 @@ export const buildCaption = (
         for (const mark of panel.annotations ?? []) {
             const meaning = mark.meaning.trim();
             if (!meaning || mark.type === 'north' || !visible(mark, crop)) continue;
-            const symbol = mark.type === 'text' ? mark.text?.trim() : `${mark.color} ${plural[mark.type]}`;
+            const symbol = mark.type === 'text' ? mark.text?.trim() : `${colorName(mark.color)} ${plural[mark.type]}`;
             if (symbol) marks.push([`${symbol}, ${meaning}`, letter]);
         }
         if (panel.scaleBar && (!extras.calibrations || extras.calibrations[assetId])) {
@@ -237,5 +237,18 @@ export const checkFigure = (
     };
     limit('Title', words(figure.title), profile.limits.titleWords);
     limit('Legend', words(toPlain(buildCaption(figure, profile, metadata, order, extras))), profile.limits.legendWords);
+    // The legend tells marks apart by colour name, so two shades must not share one.
+    const shades = new Map<string, Set<string>>();
+    for (const panel of Object.values(figure.panels)) {
+        for (const mark of panel.annotations ?? []) {
+            if (mark.type === 'text' || mark.type === 'north' || !mark.meaning.trim()) continue;
+            const name = `${colorName(mark.color)} ${plural[mark.type]}`;
+            shades.set(name, (shades.get(name) ?? new Set()).add(colorHex(mark.color).slice(0, 7).toLowerCase()));
+        }
+    }
+    for (const [name, used] of shades) {
+        if (used.size > 1) issues.push({ kind: 'mark', message: `Different colours are all called "${name}" in the legend` });
+    }
+
     return issues;
 };

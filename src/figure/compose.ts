@@ -1,4 +1,5 @@
-import { annotationShapes, convert, corners4, type Point, type Shape } from './annotations';
+import { annotationShapes, colorHex, convert, corners4, paint, textPaint, type Point, type Shape } from './annotations';
+import { parseAppearance } from './appearance';
 import { layoutTree } from './layout';
 import { panelOrder, type Zone } from './model';
 import type { Asset, Assets, Corner, Crop, Figure, FigureStyle, LetterStyle, Panel, Project, Rect } from './types';
@@ -76,10 +77,11 @@ const panelShapes = (panel: Panel, rect: Rect, source: Rect, style: FigureStyle,
     const at = mapper(source, rect);
     const line = ptToMm(style.lineWidthPt);
     const textSize = ptToMm(style.letterSizePt);
+    const { rules } = parseAppearance(style.css);
     const masks = extras.redactions[panel.assetId] ?? [];
     const shapes = [
         ...maskShapes(masks, source, rect),
-        ...(panel.annotations ?? []).flatMap(a => annotationShapes(a, at, line, textSize)),
+        ...(panel.annotations ?? []).flatMap(a => annotationShapes(a, at, line, textSize, rules, measure)),
     ];
 
     const { inset, scaleBar } = panel;
@@ -88,12 +90,14 @@ const panelShapes = (panel: Panel, rect: Rect, source: Rect, style: FigureStyle,
         const view = inCorner(rect, inset.corner, width, (width * inset.region.height) / inset.region.width);
         const from = at(inset.region);
         const to = at({ x: inset.region.x + inset.region.width, y: inset.region.y + inset.region.height });
+        const color = colorHex(inset.color ?? rules.inset.color ?? '#ffffff');
+        const frame = { kind: 'polygon' as const, stroke: color, width: rules.inset['stroke-width'] ?? line, ...paint(color, rules.inset) };
         shapes.push(
-            { kind: 'polygon', id: 'inset-source', stroke: '#ffffff', width: line,
+            { ...frame, id: 'inset-source',
                 points: corners4({ x: from.x, y: from.y, width: to.x - from.x, height: to.y - from.y }) },
             { kind: 'image', id: 'inset', rect: view, source: inset.region },
             ...maskShapes(masks, inset.region, view),
-            { kind: 'polygon', id: 'inset-frame', stroke: '#ffffff', width: line, points: corners4(view) },
+            { ...frame, id: 'inset-frame', points: corners4(view) },
         );
     }
 
@@ -103,14 +107,19 @@ const panelShapes = (panel: Panel, rect: Rect, source: Rect, style: FigureStyle,
         const length = (pixels * rect.width) / source.width;
         const labelled = style.scaleBarLabel === 'labelled';
         const label = `${scaleBar.length} ${scaleBar.unit}`;
-        const width = Math.max(length, labelled ? measure(label, textSize) : 0);
-        const box = inCorner(rect, scaleBar.corner, width, line * 2 + (labelled ? textSize * 1.2 : 0), textSize * 0.6);
+        const rule = rules['scale-bar'];
+        const color = colorHex(scaleBar.color ?? rule.color ?? '#ffffff');
+        const thickness = rule['stroke-width'] ?? line * 2;
+        const size = rule['font-size'] ?? textSize;
+        const width = Math.max(length, labelled ? measure(label, size) : 0);
+        const box = inCorner(rect, scaleBar.corner, width, thickness + (labelled ? size * 1.2 : 0), textSize * 0.6);
         const x = box.x + (width - length) / 2;
-        const y = box.y + box.height - line;
-        shapes.push({ kind: 'line', id: 'scale-bar', points: [{ x, y }, { x: x + length, y }], color: '#ffffff', width: line * 2 });
+        const y = box.y + box.height - thickness / 2;
+        shapes.push({ kind: 'line', id: 'scale-bar', points: [{ x, y }, { x: x + length, y }], color, width: thickness,
+            ...paint(color, rule) });
         if (labelled) {
-            shapes.push({ kind: 'text', id: 'scale-bar', text: label, size: textSize, color: '#ffffff',
-                at: { x: box.x + width / 2, y: box.y + textSize * 0.6 } });
+            shapes.push({ kind: 'text', id: 'scale-bar', text: label, size, color,
+                at: { x: box.x + width / 2, y: box.y + size * 0.6 }, ...textPaint(color, rule) });
         }
     }
     return shapes;

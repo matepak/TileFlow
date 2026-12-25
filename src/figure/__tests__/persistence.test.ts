@@ -1,10 +1,8 @@
-import 'fake-indexeddb/auto';
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { historyReducer, initHistory } from '../history';
 import { addPanels } from '../model';
 import { readProjectFile, writeProjectFile } from '../projectFile';
-import { loadStored, storeProject } from '../storage';
 import { createFigure, createProject, type Asset, type Project } from '../types';
 
 const asset: Asset = { id: 'a1', name: 'a.png', width: 4, height: 2, blob: new Blob(['pixels'], { type: 'image/png' }) };
@@ -77,16 +75,6 @@ describe('project file', () => {
         await expect(readProjectFile(zip({ version: 1, figures: [{ ...figure, style: null }], assets: [] }))).rejects.toThrow(/damaged/);
         const style = { ...figure.style, letterPosition: 'middle' };
         await expect(readProjectFile(zip({ version: 1, figures: [{ ...figure, style }], assets: [] }))).rejects.toThrow(/damaged/);
-    });
-});
-
-describe('autosave', () => {
-    it('stores and restores; an empty database gives null', async () => {
-        expect(await loadStored()).toBeNull();
-        await storeProject(project, assets);
-        const stored = (await loadStored())!;
-        expect(stored.project).toEqual(project);
-        expect(Object.keys(stored.assets)).toEqual(['a1']);
     });
 });
 

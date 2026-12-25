@@ -1,8 +1,9 @@
 import { strFromU8, strToU8, unzip, zip, type Unzipped, type Zippable } from 'fflate';
 import { annotationTypes, colors, units } from './annotations';
+import { hexColor } from './color';
 import { panelOrder } from './model';
 import { parseProfile } from './profile';
-import { barLabels, corners, defaultStyle, letterOrders, letterStyles, type Assets, type Figure, type LayoutNode, type Metadata, type Project, upgradeProject } from './types';
+import { barLabels, corners, defaultStyle, letterOrders, letterStyles, type Assets, type Figure, type LayoutNode, type Metadata, type Project, upgradeProject, upgradeStyle } from './types';
 
 /** Assets referenced by at least one panel. */
 export const usedAssets = (project: Project, assets: Assets): Assets => {
@@ -60,17 +61,21 @@ const isRect = (r: unknown) => isRecord(r) && number(r.x) && number(r.y) && numb
     && r.width > 0 && r.height > 0;
 const oneOf = (value: unknown, allowed: readonly unknown[]) => allowed.includes(value);
 
+const isHex = (value: unknown) => typeof value === 'string' && hexColor.test(value);
+const optionalColor = (value: unknown) => value === undefined || isHex(value);
+
 const checkPanelExtras = ({ annotations, scaleBar, inset }: Record<string, unknown>) => {
     const annotationOk = (a: unknown) => isRecord(a) && typeof a.id === 'string' && typeof a.meaning === 'string'
-        && oneOf(a.type, annotationTypes) && oneOf(a.color, Object.keys(colors))
+        && oneOf(a.type, annotationTypes) && (oneOf(a.color, Object.keys(colors)) || isHex(a.color)) && optionalColor(a.background)
         && (a.text === undefined || typeof a.text === 'string')
         && Array.isArray(a.points) && a.points.length >= (a.type === 'text' || a.type === 'north' ? 1 : 2)
         && a.points.every(isPoint);
     if (annotations !== undefined && !(Array.isArray(annotations) && annotations.every(annotationOk))) throw damaged();
     if (scaleBar !== undefined && !(isRecord(scaleBar) && number(scaleBar.length) && scaleBar.length > 0
-        && oneOf(scaleBar.unit, Object.keys(units)) && oneOf(scaleBar.corner, corners))) throw damaged();
+        && oneOf(scaleBar.unit, Object.keys(units)) && oneOf(scaleBar.corner, corners)
+        && optionalColor(scaleBar.color))) throw damaged();
     if (inset !== undefined && !(isRecord(inset) && isRect(inset.region) && oneOf(inset.corner, corners)
-        && number(inset.size) && inset.size > 0 && inset.size <= 1)) throw damaged();
+        && number(inset.size) && inset.size > 0 && inset.size <= 1 && optionalColor(inset.color))) throw damaged();
 };
 
 const checkImageExtras = (calibrations: unknown = {}, redactions: unknown = {}) => {
@@ -88,7 +93,7 @@ const checkFigure = (figure: unknown, assetIds: Set<string>): Figure => {
     if ([figure.title, figure.note].some(text => text !== undefined && typeof text !== 'string')) throw damaged();
 
     // Files saved by earlier stages lack the newer settings.
-    figure.style = { ...defaultStyle, ...(figure.style as Record<string, unknown>) };
+    figure.style = upgradeStyle(figure.style as Record<string, unknown>);
     for (const [key, fallback] of Object.entries(defaultStyle)) {
         const value = (figure.style as Record<string, unknown>)[key];
         if (typeof value !== typeof fallback) throw damaged();
@@ -150,8 +155,10 @@ export const readProjectFile = async (file: Blob): Promise<{ project: Project; a
         }
     }
     const assetIds = new Set(Object.keys(assets));
+    if (data.name !== undefined && typeof data.name !== 'string') throw damaged();
     const project = upgradeProject({
         version: 1,
+        name: data.name as string,
         figures: data.figures.map(f => checkFigure(f, assetIds)),
         profile: data.profile === undefined ? undefined! : parseProfile(data.profile),
         metadata: checkMetadata(data.metadata),

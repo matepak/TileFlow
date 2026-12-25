@@ -30,9 +30,19 @@ afterEach(cleanup);
 
 const start = async () => {
     const view = render(<App />);
-    await screen.findByText('Saved in this browser');
+    fireEvent.click(await screen.findByRole('button', { name: 'New project' }));
+    await screen.findByText('Not saved yet');
     return view;
 };
+/** Reload, then open the newest project from the home screen. */
+const reload = async () => {
+    await screen.findByText('Saved in this browser');
+    cleanup();
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Open Untitled/ }));
+    await screen.findByText('Saved in this browser');
+};
+const tab = (name: string | RegExp) => fireEvent.click(screen.getByRole('tab', { name }));
 const add = (...names: string[]) =>
     fireEvent.change(screen.getByLabelText('Add images'), {
         target: { files: names.map(name => new File(['x'], name, { type: 'image/png' })) },
@@ -44,9 +54,7 @@ describe('App', () => {
         await start();
         add('one.png', 'two.png');
         await waitFor(() => expect(panels()).toEqual(['Panel A: one.png', 'Panel B: two.png']));
-        await screen.findByText('Saved in this browser');
-        cleanup();
-        await start();
+        await reload();
         await waitFor(() => expect(panels()).toEqual(['Panel A: one.png', 'Panel B: two.png']));
     });
 
@@ -100,14 +108,15 @@ describe('App', () => {
         fireEvent.change(screen.getByLabelText('Profile'), { target: { value: 'natural-history' } });
         add('one.png');
         fireEvent.click(await screen.findByRole('button', { name: 'Panel A: one.png' }));
+        tab('Image');
         fireEvent.change(screen.getByLabelText('Taxon'), { target: { value: 'Favolus tenuiculus' } });
+        tab(/^Caption/);
         fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Species' } });
         const caption = () => screen.getByRole('region', { name: 'Caption' }).querySelector('.caption')!;
         expect(caption().textContent).toBe('Fig. 1. Species: A (Favolus tenuiculus).');
         expect(caption().querySelector('i')!.textContent).toBe('Favolus tenuiculus');
-        await screen.findByText('Saved in this browser');
-        cleanup();
-        await start();
+        await reload();
+        tab(/^Caption/);
         expect(caption().textContent).toBe('Fig. 1. Species: A (Favolus tenuiculus).');
     });
 
@@ -121,6 +130,7 @@ describe('App', () => {
         fireEvent.change(screen.getByLabelText('Profile'), { target: { value: 'natural-history' } });
         add('one.png');
         fireEvent.click(await screen.findByRole('button', { name: 'Panel A: one.png' }));
+        tab('Image');
         const taxon = () => screen.getByLabelText('Taxon') as HTMLInputElement;
         fireEvent.change(taxon(), { target: { value: 'Pleurotus diamor' } });
         fireEvent.click(screen.getByRole('button', { name: 'Check in GBIF' }));
@@ -134,12 +144,14 @@ describe('App', () => {
     it('edits the profile and shows the new field', async () => {
         await start();
         add('one.png');
-        fireEvent.click(await screen.findByRole('button', { name: 'Panel A: one.png' }));
+        await screen.findByRole('button', { name: 'Panel A: one.png' });
         fireEvent.click(screen.getByRole('button', { name: 'Edit profile' }));
         fireEvent.click(screen.getByRole('button', { name: 'Add field' }));
         const labels = screen.getAllByLabelText('Field label');
         fireEvent.change(labels[labels.length - 1], { target: { value: 'Stain' } });
         fireEvent.click(screen.getByRole('button', { name: 'Apply profile' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Panel A: one.png' }));
+        tab('Image');
         expect(screen.getByLabelText('Stain')).toBeTruthy();
     });
 
@@ -174,7 +186,9 @@ describe('App', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Arrow' }));
         drawOn('Panel A: one.png', [100, 100], [600, 500]);
         fireEvent.change(screen.getByLabelText('Meaning'), { target: { value: 'gills' } });
+        tab(/^Caption/);
         expect(screen.getByRole('region', { name: 'Caption' }).textContent).toContain('arrows, gills (A)');
+        tab('Design');
         fireEvent.click(screen.getByRole('button', { name: 'Delete annotation' }));
         expect(screen.queryByLabelText('Meaning')).toBeNull();
     });
@@ -189,6 +203,7 @@ describe('App', () => {
         fireEvent.change(screen.getByLabelText('Length of the drawn line'), { target: { value: '10' } });
         fireEvent.click(screen.getByRole('button', { name: 'Set calibration' }));
         fireEvent.click(screen.getByRole('button', { name: 'Add scale bar' }));
+        tab(/^Caption/);
         expect(screen.getByRole('region', { name: 'Caption' }).textContent).toContain('Scale bars: 2 mm (A).');
     });
 
@@ -197,8 +212,121 @@ describe('App', () => {
         add('one.png');
         await screen.findByRole('button', { name: 'Panel A: one.png' });
         // 400 px across 170 mm is far below print resolution.
+        tab(/^Caption/);
         expect(screen.getByRole('region', { name: 'Caption' }).textContent).toContain('A: 60 DPI at print size (minimum 300)');
+        tab('Design');
         fireEvent.change(screen.getByLabelText('Profile'), { target: { value: 'archaeology' } });
+        tab(/^Caption/);
         expect(screen.getByRole('region', { name: 'Caption' }).textContent).toContain('A: no scale bar');
+    });
+
+    it('keeps a change made just before closing the tab', async () => {
+        await start();
+        add('one.png');
+        await screen.findByRole('button', { name: 'Panel A: one.png' });
+        fireEvent.click(screen.getByRole('button', { name: 'Close Untitled' }));
+        fireEvent.click(await screen.findByRole('button', { name: /^Open Untitled/ }));
+        await screen.findByRole('button', { name: 'Panel A: one.png' });
+    });
+
+    it('lists projects on the home screen, filters them and deletes one', async () => {
+        window.confirm = vi.fn(() => true);
+        await start();
+        fireEvent.change(screen.getByLabelText('Project name'), { target: { value: 'Mushrooms' } });
+        await screen.findByText('Saved in this browser');
+        fireEvent.click(screen.getByRole('button', { name: 'Home' }));
+        await screen.findByRole('button', { name: 'Open Mushrooms' });
+        fireEvent.change(screen.getByLabelText('Search projects'), { target: { value: 'zzz' } });
+        expect(screen.queryByRole('button', { name: 'Open Mushrooms' })).toBeNull();
+        fireEvent.change(screen.getByLabelText('Search projects'), { target: { value: 'mush' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Delete Mushrooms' }));
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Open Mushrooms' })).toBeNull());
+        expect(screen.queryByRole('tab', { name: 'Mushrooms' })).toBeNull();
+    });
+
+    it('reuses a project image as a new panel from Assets', async () => {
+        await start();
+        add('one.png');
+        await screen.findByRole('button', { name: 'Panel A: one.png' });
+        tab('Assets');
+        fireEvent.click(screen.getByRole('button', { name: 'Add one.png to figure' }));
+        expect(panels()).toEqual(['Panel A: one.png', 'Panel B: one.png']);
+    });
+
+    it('picks a colour inside the panel, by swatch or hex code', async () => {
+        await start();
+        const open = () => screen.getByRole('button', { name: /^Letter box/ });
+        fireEvent.click(open());
+        fireEvent.click(screen.getByRole('button', { name: 'Use #d55e00' }));
+        expect(open().getAttribute('aria-label')).toBe('Letter box #d55e00');
+        const hex = screen.getByLabelText('Letter box hex code');
+        fireEvent.change(hex, { target: { value: '12ab' } });
+        expect(open().getAttribute('aria-label')).toBe('Letter box #d55e00'); // unfinished codes are ignored
+        fireEvent.change(hex, { target: { value: '#12AB34' } });
+        expect(open().getAttribute('aria-label')).toBe('Letter box #12ab34');
+
+        // The field is re-created for each new value.
+        fireEvent.change(screen.getByLabelText('Letter box hex code'), { target: { value: '#ff0000' } });
+        fireEvent.change(screen.getByLabelText('Letter box hue'), { target: { value: '120' } });
+        expect(open().getAttribute('aria-label')).toBe('Letter box #00ff00');
+        fireEvent.keyDown(screen.getByRole('group', { name: /Letter box saturation and brightness/ }), { key: 'ArrowDown' });
+        expect(open().getAttribute('aria-label')).toBe('Letter box #00fa00');
+        fireEvent.change(screen.getByLabelText('Letter box blue'), { target: { value: '255' } });
+        expect(open().getAttribute('aria-label')).toBe('Letter box #00faff');
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(screen.queryByRole('dialog', { name: 'Letter box' })).toBeNull();
+    });
+
+    it('switches between light and dark and remembers the choice', async () => {
+        localStorage.clear();
+        vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: false } as MediaQueryList); // a dark system
+        await start();
+        expect(document.documentElement.dataset.theme).toBe('dark');
+        fireEvent.click(screen.getByRole('button', { name: 'Use light theme' }));
+        expect(document.documentElement.dataset.theme).toBe('light');
+        cleanup();
+        render(<App />);
+        expect(document.documentElement.dataset.theme).toBe('light');
+        expect(screen.getByRole('button', { name: 'Use dark theme' })).toBeTruthy();
+    });
+
+    it('edits the appearance of marks with CSS and reports mistakes', async () => {
+        await start();
+        add('one.png');
+        await screen.findByRole('button', { name: 'Panel A: one.png' });
+        fireEvent.click(screen.getByRole('button', { name: 'Appearance settings' }));
+        const css = screen.getByLabelText('Style sheet') as HTMLTextAreaElement;
+        fireEvent.change(css, { target: { value: 'box { colour: red }' } });
+        expect(screen.getByRole('dialog', { name: 'Appearance' }).textContent).toContain('box: "colour" does not apply');
+        fireEvent.click(screen.getByRole('button', { name: 'Strong' }));
+        expect(css.value).toContain('stroke-width: 1.5pt');
+        fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+        expect(css.value).not.toContain('stroke-width: 1.5pt');
+        fireEvent.click(screen.getByRole('button', { name: 'Close appearance' }));
+        expect(screen.queryByRole('dialog', { name: 'Appearance' })).toBeNull();
+    });
+
+    it('applies global preferences to new projects and added images', async () => {
+        localStorage.clear();
+        render(<App />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Settings' }));
+        const dialog = screen.getByRole('dialog', { name: 'Preferences' });
+        fireEvent.change(screen.getByLabelText('Profile for new projects'), { target: { value: 'ethnobiology' } });
+        fireEvent.change(screen.getByLabelText('Default export format'), { target: { value: 'PDF' } });
+        fireEvent.change(screen.getByLabelText('Photographer'), { target: { value: 'M. Pakula' } });
+        fireEvent.click(screen.getByLabelText('Rulers on the canvas'));
+        fireEvent.keyDown(dialog, { key: 'Escape' });
+        expect(screen.queryByRole('dialog', { name: 'Preferences' })).toBeNull();
+
+        fireEvent.click(screen.getByRole('button', { name: 'New project' }));
+        await screen.findByText('Not saved yet');
+        expect((screen.getByLabelText('Export format') as HTMLSelectElement).value).toBe('PDF');
+        expect(document.querySelector('.ruler')).toBeNull();
+        add('one.png');
+        await screen.findByRole('button', { name: 'Panel A: one.png' });
+        fireEvent.click(screen.getByRole('button', { name: 'Panel A: one.png' }));
+        tab('Image');
+        expect((screen.getByLabelText(/^Photographer/) as HTMLInputElement).value).toBe('M. Pakula');
+        localStorage.clear();
     });
 });

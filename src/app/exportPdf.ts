@@ -3,16 +3,26 @@ import {
     clip, endPath, LineJoinStyle, PDFDocument, popGraphicsState, pushGraphicsState, rectangle, rgb,
     setLineJoin, setLineWidth, setStrokingColor, setTextRenderingMode, TextRenderingMode, type PDFFont, type PDFPage,
 } from 'pdf-lib';
-import { haloFor, type Point, type Shape } from '../figure/annotations';
+import type { Halo, Point, Shape } from '../figure/annotations';
+import { splitAlpha } from '../figure/color';
 import type { Scene } from '../figure/compose';
 import type { FigureStyle, Rect } from '../figure/types';
 
+/** Alpha is passed separately; see `alphaOf`. */
 const color = (hex: string) => {
     const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
     return rgb(r, g, b);
 };
 
+const alphaOf = (hex: string) => splitAlpha(hex)[1];
+
 const MM = 72 / 25.4;
+
+interface Paint {
+    halo?: Halo;
+    opacity?: number;
+    dash?: number[];
+}
 
 /** Draws the scene in millimetres, with y pointing down, onto a PDF page. */
 const painter = (page: PDFPage, font: PDFFont) => {
@@ -26,14 +36,18 @@ const painter = (page: PDFPage, font: PDFFont) => {
     const svg = (d: string, options: Parameters<PDFPage['drawSvgPath']>[1]) =>
         page.drawSvgPath(d, { x: 0, y: height, scale: MM, ...options });
 
-    const outline = (d: string, hex: string, width: number) => {
+    const outline = (d: string, hex: string, width: number, { halo, opacity = 1, dash }: Paint) => {
         page.pushOperators(pushGraphicsState(), setLineJoin(LineJoinStyle.Round));
-        svg(d, { borderColor: color(haloFor(hex)), borderWidth: width * 1.7 });
-        svg(d, { borderColor: color(hex), borderWidth: width });
+        // drawSvgPath scales the line width but not the dash pattern.
+        const borderDashArray = dash?.map(length => length * MM);
+        if (halo) {
+            svg(d, { borderColor: color(halo.color), borderWidth: width + halo.width * 2, borderOpacity: halo.opacity * opacity, borderDashArray });
+        }
+        if (width > 0) svg(d, { borderColor: color(hex), borderWidth: width, borderOpacity: alphaOf(hex) * opacity, borderDashArray });
         page.pushOperators(popGraphicsState());
     };
 
-    const text = (at: Point, content: string, size: number, fill: string, halo?: string) => {
+    const text = (at: Point, content: string, size: number, fill: string, { halo, opacity = 1 }: Paint = {}) => {
         const points = size * MM;
         const options = {
             x: at.x * MM - font.widthOfTextAtSize(content, points) / 2,
@@ -44,24 +58,33 @@ const painter = (page: PDFPage, font: PDFFont) => {
         if (halo) {
             page.pushOperators(
                 pushGraphicsState(), setTextRenderingMode(TextRenderingMode.Outline), setLineJoin(LineJoinStyle.Round),
-                setLineWidth(points * 0.18), setStrokingColor(color(halo)),
+                setLineWidth(halo.width * 2 * MM), setStrokingColor(color(halo.color)),
             );
-            page.drawText(content, { ...options, color: color(halo) });
+            page.drawText(content, { ...options, color: color(halo.color), opacity: halo.opacity * opacity });
             page.pushOperators(popGraphicsState());
         }
-        page.drawText(content, { ...options, color: color(fill) });
+        page.drawText(content, { ...options, color: color(fill), opacity: alphaOf(fill) * opacity });
     };
 
     const shape = (s: Exclude<Shape, { kind: 'image' }>) => {
-        if (s.kind === 'text') text(s.at, s.text, s.size, s.color, haloFor(s.color));
-        else if (s.kind === 'line') outline(path(s.points, false), s.color, s.width);
+        const area = (d: string, fill: string, amount = 1) =>
+            svg(d, { color: color(fill), opacity: alphaOf(fill) * amount * (s.opacity ?? 1), borderWidth: 0 });
+        if (s.kind === 'text') text(s.at, s.text, s.size, s.color, s);
+        else if (s.kind === 'line') outline(path(s.points, false), s.color, s.width, s);
         else if (s.kind === 'ellipse') {
             const { center: { x, y }, rx, ry } = s;
-            outline(`M ${x - rx} ${y} A ${rx} ${ry} 0 1 0 ${x + rx} ${y} A ${rx} ${ry} 0 1 0 ${x - rx} ${y} Z`, s.color, s.width);
+            const d = `M ${x - rx} ${y} A ${rx} ${ry} 0 1 0 ${x + rx} ${y} A ${rx} ${ry} 0 1 0 ${x - rx} ${y} Z`;
+            if (s.fill) area(d, s.fill, s.fillOpacity);
+            outline(d, s.color, s.width, s);
         } else {
             const d = path(s.points, true);
-            if (s.fill) svg(d, { color: color(s.fill), opacity: s.fillOpacity ?? 1, borderWidth: 0 });
-            if (s.stroke) outline(d, s.stroke, s.width);
+            if (s.stroke) {
+                if (s.fill) area(d, s.fill, s.fillOpacity);
+                outline(d, s.stroke, s.width, s);
+            } else if (s.fill) {
+                outline(d, s.fill, 0, s);
+                area(d, s.fill, s.fillOpacity);
+            }
         }
     };
 
@@ -95,7 +118,7 @@ export const renderPdf = async (
         page.pushOperators(popGraphicsState());
         if (panel.letter) {
             const { box, text: letter, fontSize } = panel.letter;
-            page.drawRectangle({ ...place(box), color: color(style.letterBackground) });
+            page.drawRectangle({ ...place(box), color: color(style.letterBackground), opacity: alphaOf(style.letterBackground) });
             text({ x: box.x + box.width / 2, y: box.y + box.height / 2 }, letter, fontSize, style.letterColor);
         }
     }

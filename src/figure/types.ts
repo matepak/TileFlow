@@ -43,6 +43,8 @@ export type LetterOrder = (typeof letterOrders)[number];
 export const barLabels = ['labelled', 'mute'] as const;
 
 export interface FigureStyle {
+    /** Appearance of marks, see `appearance.ts`. */
+    css: string;
     lineWidthPt: number;
     scaleBarLabel: (typeof barLabels)[number];
     letterOrder: LetterOrder;
@@ -84,6 +86,7 @@ export type Metadata = Record<string, Record<string, string>>;
 
 export interface Project {
     version: 1;
+    name: string;
     figures: Figure[];
     profile: Profile;
     metadata: Metadata;
@@ -99,7 +102,8 @@ export const defaultStyle: FigureStyle = {
     background: '#ffffff',
     letterStyle: 'A',
     letterOrder: 'blocks',
-    lineWidthPt: 1.5,
+    lineWidthPt: 0.75,
+    css: '',
     scaleBarLabel: 'labelled',
     letterSizePt: 10,
     letterPosition: 'top-left',
@@ -118,13 +122,21 @@ export const createFigure = (name: string, style: FigureStyle = defaultStyle): F
 });
 
 export const createProject = (): Project => ({
-    version: 1, figures: [createFigure('Fig. 1')], profile: builtInProfiles[0], metadata: {},
+    version: 1, name: 'Untitled', figures: [createFigure('Fig. 1')], profile: builtInProfiles[0], metadata: {},
     calibrations: {}, redactions: {},
 });
+
+export const upgradeStyle = (stored: Partial<FigureStyle>): FigureStyle => {
+    const style = { ...defaultStyle, ...stored };
+    // Before style sheets the default line was twice as heavy; a width someone chose stays.
+    if (stored.css === undefined && stored.lineWidthPt === 1.5) style.lineWidthPt = defaultStyle.lineWidthPt;
+    return style;
+};
 
 /** Fills in what projects saved by earlier stages do not have. */
 export const upgradeProject = (project: Project): Project => ({
     ...project,
+    name: project.name ?? 'Untitled',
     profile: project.profile ? parseProfile(project.profile) : builtInProfiles[0],
     metadata: project.metadata ?? {},
     calibrations: project.calibrations ?? {},
@@ -133,6 +145,6 @@ export const upgradeProject = (project: Project): Project => ({
         ...figure,
         title: figure.title ?? '',
         note: figure.note ?? '',
-        style: { ...defaultStyle, ...figure.style },
+        style: upgradeStyle(figure.style),
     })),
 });
