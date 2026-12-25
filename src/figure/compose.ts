@@ -42,6 +42,18 @@ export interface Scene {
 
 export type Measure = (text: string, fontSize: number) => number;
 
+/** Panel ids row by row; tops within a quarter of a panel's height count as one row. */
+const acrossRows = (ids: string[], rects: Record<string, Rect>): string[] => {
+    const rows: string[][] = [];
+    for (const id of [...ids].sort((a, b) => rects[a].y - rects[b].y)) {
+        const row = rows[rows.length - 1];
+        const first = row && rects[row[0]];
+        if (first && rects[id].y - first.y < Math.min(first.height, rects[id].height) / 4) row.push(id);
+        else rows.push([id]);
+    }
+    return rows.flatMap(row => row.sort((a, b) => rects[a].x - rects[b].x));
+};
+
 /** Returns null when the layout cannot fit the chosen width and gap. */
 export const composeFigure = (figure: Figure, assets: Assets, measure: Measure): Scene | null => {
     const { style, layout, panels } = figure;
@@ -54,10 +66,12 @@ export const composeFigure = (figure: Figure, assets: Assets, measure: Measure):
     if (!result) return null;
 
     const fontSize = ptToMm(style.letterSizePt);
+    const structure = panelOrder(layout);
+    const order = style.letterOrder === 'rows' ? acrossRows(structure, result.rects) : structure;
     return {
         width: style.widthMm,
         height: result.height,
-        panels: panelOrder(layout).map((id, index) => {
+        panels: order.map((id, index) => {
             const rect = result.rects[id];
             const text = letterFor(index, style.letterStyle);
             let letter: ScenePanel['letter'] = null;
