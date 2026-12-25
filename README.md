@@ -47,8 +47,8 @@ Organize your images with multiple sorting methods:
 ### Export Capabilities
 
 Share your gallery with flexible export options:
-- **Resolution Control**: Adjust DPI settings for different use cases
-- **Presets**: Quick settings for web, basic print, quality print, and professional printing
+- **Physical Size**: Set the figure width in mm and the DPI; the resolution is written into the PNG
+- **Presets**: One or two journal columns; draft, photo and line-art resolution
 - **Configuration Save**: Save your layout settings for future use
 
 ## Getting Started
@@ -57,16 +57,17 @@ Share your gallery with flexible export options:
 
 ```bash
 # Clone the repository
-git clone https://github.com/yourusername/tileflow.git
+git clone https://github.com/matepak/TileFlow.git
 
 # Navigate to the project directory
-cd tileflow
+cd TileFlow
 
 # Install dependencies
 npm install
 
 # Start the development server
-npm start
+npm start   # http://localhost:3000/tile/
+npm test
 ```
 
 ### Building for Production
@@ -76,13 +77,15 @@ npm start
 npm run build
 
 # The build files will be in the 'build' directory
+npm run serve   # landing page + app, as in the Docker image
 ```
 
 ## Technical Details
 
 TileFlow is built with modern web technologies:
 
-- **React**: Frontend UI library
+- **React + TypeScript**: Frontend
+- **Vite** and **Vitest**: Build and tests (Node.js 22 or newer)
 - **CSS**: Custom styling
 - **Canvas API**: For high-quality image export
 - **Packery**: For the image layout engine

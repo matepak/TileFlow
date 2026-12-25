@@ -1,5 +1,5 @@
 # Build stage
-FROM node:20-alpine AS build
+FROM node:22-alpine AS build
 
 WORKDIR /app
 
@@ -10,7 +10,7 @@ COPY . .
 RUN npm run build
 
 # Production stage
-FROM node:20-alpine
+FROM node:22-alpine
 
 WORKDIR /app
 
@@ -19,8 +19,8 @@ RUN npm ci --omit=dev
 
 COPY --from=build /app/build ./build
 COPY --from=build /app/public/landing ./public/landing
-COPY server.js .
+COPY server.cjs .
 
 EXPOSE 3000
 
-CMD ["node", "server.js"]
+CMD ["node", "server.cjs"]

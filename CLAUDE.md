@@ -11,57 +11,33 @@ TileFlow is a React-based image gallery application with advanced tiling and lay
 ## Commands
 
 ```bash
-npm start          # Start React dev server (port 3000)
-npm run build      # Create optimized production build
-npm test           # Run Jest test suite
-node server.js     # Run Express server (serves landing + React app)
+npm start          # Vite dev server (port 3000, app at /tile/)
+npm run build      # Type check + production build into build/
+npm test           # Vitest
+node server.cjs    # Express server (serves landing + React app)
 ```
 
 ## Architecture
 
-### Component Structure
+TypeScript + React, built with Vite. Node 22+.
 
-- **ImageGallery.js** - Central state hub managing images, layout settings, and active tab
-- **RowDisplay.js / PackeryDisplay.js** - Two layout rendering engines
-- **MainControls.js** - Upload, config save/load, tab navigation
-- **Settings Panels** - LabelSettingsPanel, SortingPanel, ExportPanel, RowLayoutSettingsPanel, PackeryLayoutSettingsPanel
+- **components/ImageGallery.tsx** - state hub: images, settings, layout type. Sorted order is derived, never stored.
+- **components/RowDisplay.tsx** - renders the `Scene` computed by `utils/layoutCalculator.ts`
+- **components/PackeryDisplay.tsx** - masonry layout owned by Packery (`hooks/usePackery.ts`); dragging writes the order back and switches sorting to `none`
+- **utils/exportImage.ts** - draws a `Scene` to PNG at a physical width (mm) and DPI, with a pHYs chunk
+- **utils/configUtils.ts** - save/load settings as JSON, validated against the defaults
 
-### Custom Hooks (src/hooks/)
-
-- **useRow** - Row-based justified layout calculation and state sync
-- **usePackery** - Wraps Packery library with React lifecycle
-- **useContainerWidth** - Responsive width tracking via ResizeObserver
-- **useCleanupObjectUrls** - Cleanup blob URLs on unmount
-
-### Utilities (src/utils/)
-
-- **layoutCalculator.js** - Core aspect-ratio-based layout algorithm
-- **sortUtils.js** - Sort by label/filename/size
-- **imageUtils.js** - Image processing helpers
-- **imageUploadHandler.js / imageProcessor.js** - File upload management
-- **configUtils.js** - Save/load layout settings as JSON
-
-### Data Flow
-
-1. **Image Upload**: imageUploadHandler → imageProcessor → creates image objects with metadata (id, dimensions, aspect ratio)
-2. **Layout Calculation**: layoutCalculator computes positions → useRow/usePackery hooks apply and re-render
-3. **Export**: SaveGalleryImage.js renders gallery to canvas with DPI scaling
-
-### Settings Structure (src/constants/defaultSettings.js)
-
-Layout settings include: rowHeight, spacing, containerPadding, lastRowBehavior ('justify'|'left'|'fill'), preventUpscaling, backgroundColor, forceImagesPerRow, sorting options, label styling, and export DPI presets.
+Image objects hold only source data (`types.ts`); positions live in the `Scene`.
 
 ## Key Patterns
 
-- Functional components with hooks
 - `handle*` prefix for event handlers, `on*` for callbacks
-- Refs used to prevent unnecessary re-renders in layout calculations
 - Pure utility functions for testability
-- Tests in `src/utils/__tests__/` using Testing Library
+- Tests in `__tests__/` folders (Vitest + Testing Library)
 
 ## Server Architecture
 
-Express server (server.js) serves:
+Express server (server.cjs) serves:
 - Landing page at `/`
 - React app at `/tile` with client-side routing support
 - Static assets from `/tile/static`
