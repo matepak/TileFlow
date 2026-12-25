@@ -3,7 +3,11 @@ import type { FigureStyle } from '../figure/types';
 import { drawShape } from './drawShape';
 import { exportScale, loadImage, setPngDpi } from '../utils/imageUtils';
 
-export const renderPng = async (scene: Scene, style: FigureStyle, urls: Record<string, string>): Promise<Blob> => {
+export const renderCanvas = async (
+    scene: Scene,
+    style: FigureStyle,
+    urls: Record<string, string>
+): Promise<HTMLCanvasElement> => {
     const scale = exportScale(scene.width, style.widthMm, style.dpi);
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(scene.width * scale);
@@ -40,6 +44,11 @@ export const renderPng = async (scene: Scene, style: FigureStyle, urls: Record<s
         ctx.restore();
     }
 
+    return canvas;
+};
+
+export const renderPng = async (scene: Scene, style: FigureStyle, urls: Record<string, string>): Promise<Blob> => {
+    const canvas = await renderCanvas(scene, style, urls);
     const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
     if (!blob) throw new Error('The image is too large for this browser; lower the DPI or width');
     return new Blob([setPngDpi(new Uint8Array(await blob.arrayBuffer()), style.dpi)], { type: 'image/png' });

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useReducer, useState } from 'react';
 import logo from '../assets/logo.png';
 import { boundsOf, freeCorner, type Annotation, type ColorName, type Point } from '../figure/annotations';
 import { checkFigure } from '../figure/caption';
+import { checkScene } from '../figure/checks';
 import { composeFigure } from '../figure/compose';
 import { historyReducer, initHistory } from '../figure/history';
 import { addPanels, applyTemplate, movePanel, removePanel } from '../figure/model';
@@ -19,7 +20,7 @@ import ImageDetails from './ImageDetails';
 import { measureText } from './measureText';
 import ProfileSettings from './ProfileSettings';
 import { readImages } from './readImages';
-import { renderPng } from './renderPng';
+import { exportFigure, formats, type Format } from './exportFigure';
 import { PanelSettings, StyleSettings, TemplateSettings } from './Settings';
 import { toolNames, tools, type Tool } from './tools';
 import useAssetUrls from './useAssetUrls';
@@ -42,6 +43,8 @@ const App = () => {
     const [saveState, setSaveState] = useState<SaveState>('loading');
     const [restored, setRestored] = useState(false);
     const [busy, setBusy] = useState(false);
+    const [format, setFormat] = useState<Format>('PNG');
+    const [exported, setExported] = useState('');
     const [tool, setTool] = useState<Tool>('select');
     const [annotationId, setAnnotationId] = useState<string | null>(null);
     const [color, setColor] = useState<ColorName>('yellow');
@@ -169,10 +172,11 @@ const App = () => {
 
     const handleImages = async (files: File[]) => {
         setBusy(true);
-        const { assets: added, rejected } = await readImages(files);
+        const { assets: added, rejected, multiPage } = await readImages(files);
         setAssets(current => ({ ...current, ...Object.fromEntries(added.map(a => [a.id, a])) }));
         change(f => addPanels(f, added.map(a => a.id)));
         setBusy(false);
+        if (multiPage.length > 0) alert(`Only the first page was read from: ${multiPage.join(', ')}`);
         if (rejected.length > 0) alert(`Could not read as images, skipped: ${rejected.join(', ')}`);
     };
 
@@ -209,7 +213,7 @@ const App = () => {
         }
     };
 
-    const exportPng = async () => {
+    const exportImage = async () => {
         if (!scene) return;
         const consent = checkFigure(figure, project.profile, project.metadata, order, extras).filter(issue => issue.kind === 'consent');
         if (consent.length > 0
@@ -217,7 +221,11 @@ const App = () => {
         setBusy(true);
         try {
             const name = figure.name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'figure';
-            downloadBlob(await renderPng(scene, figure.style, urls), `${name}-${figure.style.widthMm}mm-${figure.style.dpi}dpi.png`);
+            const blob = await exportFigure(format, scene, figure.style, urls);
+            const fileName = `${name}-${figure.style.widthMm}mm-${figure.style.dpi}dpi.${format.toLowerCase().replace('tiff', 'tif')}`;
+            downloadBlob(blob, fileName);
+            const size = blob.size < 1e6 ? `${Math.ceil(blob.size / 1000)} kB` : `${(blob.size / 1e6).toFixed(1)} MB`;
+            setExported(`${fileName}, ${size}`);
         } catch (error) {
             alert(`Could not export the figure: ${(error as Error).message}`);
         } finally {
@@ -236,7 +244,11 @@ const App = () => {
                 <button onClick={() => dispatch({ type: 'redo' })} disabled={history.future.length === 0}>Redo</button>
                 <FileButton label="Open project" accept=".tileflow" onFiles={openProject} />
                 <button onClick={saveProject}>Save project</button>
-                <button onClick={exportPng} disabled={busy || empty || !scene || !ready}>Export PNG</button>
+                <select aria-label="Export format" value={format} onChange={e => setFormat(e.target.value as Format)}>
+                    {formats.map(f => <option key={f}>{f}</option>)}
+                </select>
+                <button onClick={exportImage} disabled={busy || empty || !scene || !ready}>Export</button>
+                <span className="hint" role="status" aria-label="Export result">{exported}</span>
                 <span className="save-state">{saveMessages[saveState]}</span>
             </header>
 
@@ -375,6 +387,7 @@ const App = () => {
                     figure={figure}
                     order={order}
                     extras={extras}
+                    printIssues={scene ? checkScene(scene, figure, project.profile) : []}
                     profile={project.profile}
                     metadata={project.metadata}
                     assets={assets}

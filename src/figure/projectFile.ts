@@ -13,10 +13,11 @@ export const usedAssets = (project: Project, assets: Assets): Assets => {
 export const writeProjectFile = async (project: Project, assets: Assets): Promise<Blob> => {
     const files: Zippable = {};
     const list = [];
-    for (const { blob, ...asset } of Object.values(usedAssets(project, assets))) {
+    for (const { blob, original, ...asset } of Object.values(usedAssets(project, assets))) {
+        if (original) files[`originals/${asset.id}`] = [new Uint8Array(await original.arrayBuffer()), { level: 0 }];
         // Images are already compressed, so they are only stored.
         files[`images/${asset.id}`] = [new Uint8Array(await blob.arrayBuffer()), { level: 0 }];
-        list.push({ ...asset, type: blob.type });
+        list.push({ ...asset, type: blob.type, ...(original && { originalType: original.type }) });
     }
     // Details of images that are no longer used stay out of the file.
     const used = usedAssets(project, assets);
@@ -142,6 +143,11 @@ export const readProjectFile = async (file: Blob): Promise<{ project: Project; a
             id: entry.id, name: entry.name, width: entry.width, height: entry.height,
             blob: new Blob([new Uint8Array(bytes)], { type }),
         };
+        if (typeof entry.originalType === 'string') {
+            const original = files[`originals/${entry.id}`];
+            if (!original) throw new Error('The project file has a missing image');
+            assets[entry.id].original = new Blob([new Uint8Array(original)], { type: entry.originalType });
+        }
     }
     const assetIds = new Set(Object.keys(assets));
     const project = upgradeProject({

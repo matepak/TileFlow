@@ -44,6 +44,12 @@ describe('project file', () => {
         expect(back.project.metadata).toEqual({ a1: { description: 'kept' } });
     });
 
+    it('keeps the original of a converted image', async () => {
+        const original = new Blob(['tiff bytes'], { type: 'image/tiff' });
+        const back = await readProjectFile(await writeProjectFile(project, { a1: { ...asset, original } }));
+        expect(await back.assets.a1.original!.text()).toBe('tiff bytes');
+    });
+
     it('keeps marks, calibration and masks, and rejects malformed ones', async () => {
         const [figure] = project.figures;
         const [id] = Object.keys(figure.panels);

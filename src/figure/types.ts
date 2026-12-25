@@ -1,5 +1,5 @@
 import type { Annotation, Calibration, Inset, ScaleBar } from './annotations';
-import { builtInProfiles, type Profile } from './profile';
+import { builtInProfiles, parseProfile, type Profile } from './profile';
 
 export type Direction = 'row' | 'column';
 
@@ -73,6 +73,8 @@ export interface Asset {
     width: number;
     height: number;
     blob: Blob;
+    /** The imported file, when `blob` is a converted copy (TIFF). */
+    original?: Blob;
 }
 
 export type Assets = Record<string, Asset>;
@@ -123,7 +125,7 @@ export const createProject = (): Project => ({
 /** Fills in what projects saved by earlier stages do not have. */
 export const upgradeProject = (project: Project): Project => ({
     ...project,
-    profile: project.profile ?? builtInProfiles[0],
+    profile: project.profile ? parseProfile(project.profile) : builtInProfiles[0],
     metadata: project.metadata ?? {},
     calibrations: project.calibrations ?? {},
     redactions: project.redactions ?? {},

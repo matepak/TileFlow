@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { buildCaption, checkFigure, toHtml, toLatex, toMarkdown, toPlain, type CaptionExtras } from '../figure/caption';
+import { buildCaption, checkFigure, toHtml, toLatex, toMarkdown, toPlain, type CaptionExtras, type Issue } from '../figure/caption';
 import { letterFor } from '../figure/compose';
 import { importMetadata, toCsv } from '../figure/csv';
 import { panelOrder } from '../figure/model';
@@ -12,6 +12,7 @@ interface Props {
     figure: Figure;
     order?: string[];
     extras: CaptionExtras;
+    printIssues: Issue[];
     profile: Profile;
     metadata: Metadata;
     assets: Assets;
@@ -19,10 +20,10 @@ interface Props {
     onImport: (metadata: Metadata) => void;
 }
 
-const CaptionPanel = ({ figure, order = panelOrder(figure.layout), extras, profile, metadata, assets, onText, onImport }: Props) => {
+const CaptionPanel = ({ figure, order = panelOrder(figure.layout), extras, printIssues, profile, metadata, assets, onText, onImport }: Props) => {
     const [status, setStatus] = useState('');
     const runs = buildCaption(figure, profile, metadata, order, extras);
-    const issues = checkFigure(figure, profile, metadata, order, extras);
+    const issues = [...checkFigure(figure, profile, metadata, order, extras), ...printIssues];
     const panels = order.map((id, index) => ({
         asset: assets[figure.panels[id].assetId],
         letter: letterFor(index, figure.style.letterStyle) || String(index + 1),

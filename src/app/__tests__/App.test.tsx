@@ -191,4 +191,14 @@ describe('App', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Add scale bar' }));
         expect(screen.getByRole('region', { name: 'Caption' }).textContent).toContain('Scale bars: 2 mm (A).');
     });
+
+    it('lists print problems and lets them follow the profile', async () => {
+        await start();
+        add('one.png');
+        await screen.findByRole('button', { name: 'Panel A: one.png' });
+        // 400 px across 170 mm is far below print resolution.
+        expect(screen.getByRole('region', { name: 'Caption' }).textContent).toContain('A: 60 DPI at print size (minimum 300)');
+        fireEvent.change(screen.getByLabelText('Profile'), { target: { value: 'archaeology' } });
+        expect(screen.getByRole('region', { name: 'Caption' }).textContent).toContain('A: no scale bar');
+    });
 });
