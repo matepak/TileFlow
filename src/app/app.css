@@ -118,6 +118,7 @@ h2 { margin: 0 0 8px; font-size: 12px; font-weight: 600; }
 
 /* Inspector */
 .export-bar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 8px 12px; }
+.export-bar select, .export-bar button { flex: none; }
 .export-bar .hint { margin-right: auto; min-width: 0; overflow-wrap: anywhere; }
 .inspector-tabs { display: flex; gap: 12px; padding: 0 12px; border-bottom: 1px solid var(--line); }
 .inspector-tabs button { padding: 6px 0 8px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--muted); font-weight: 600; }

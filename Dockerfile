@@ -21,6 +21,9 @@ COPY --from=build /app/build ./build
 COPY --from=build /app/public/landing ./public/landing
 COPY server.cjs .
 
+ENV NODE_ENV=production
+USER node
+
 EXPOSE 3000
 
 CMD ["node", "server.cjs"]

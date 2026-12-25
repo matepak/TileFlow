@@ -1,0 +1,19 @@
+# Rootless Quadlet: ~/.config/containers/systemd/tileflow.container
+[Unit]
+Description=TileFlow (tiling.webgrove.pl)
+
+[Container]
+ContainerName=tileflow
+Image=localhost/tileflow:latest
+# Loopback only: the Cloudflare tunnel is the way in.
+PublishPort=127.0.0.1:8095:3000
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=all
+NoNewPrivileges=true
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target
