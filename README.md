@@ -1,6 +1,6 @@
 # TileFlow
 
-TileFlow is an image tiled gallery application that provides tiled layout customization, image organization, and export capabilities.
+TileFlow composes publication figures from photographs, drawings and plots.
 
 ![TileFlow](tileflow.png)
 
@@ -9,47 +9,15 @@ App is available at https://tiling.webgrove.pl/
 
 ## Features
 
-- **Row-Based Layout Engine**: Create image grids with customizable row heights and spacing
-- **Smart Layout Options**: Automatic layout calculation with options for last row behavior
-- **Image Management**: Easily upload, arrange, and remove images
-- **Custom Labels**: Add and edit labels for each image with customizable styling
-- **Flexible Sorting**: Sort images by label, filename, or image size
-- **Advanced Export**: Save your entire gallery as a single high-quality image with adjustable DPI
-- **Responsive Design**: Adapts to different screen sizes and devices
+- **Figure layouts**: rows and columns of any depth; drag a panel beside, above or below another, or swap two
+- **Templates**: one row, grid, large left, large top
+- **Non-destructive crop** per panel, with the effective DPI at print size
+- **Automatic panel letters** in several styles
+- **Physical size**: width and gap in mm, letter size in pt, PNG with the DPI written into it
+- **Several figures per project**, autosaved in the browser, saved to and opened from `.tileflow` files
+- **Undo and redo**
 
-## Usage
-
-### Layout Settings
-
-Customize your gallery layout with these options:
-- **Row Height**: Adjust the target height for image rows
-- **Images Per Row**: Force a specific number of images in each row
-- **Spacing Controls**: Set precise spacing between images and rows
-- **Last Row Behavior**: Choose how the final row should be displayed (justified, left-aligned, or filled)
-- **Upscaling Prevention**: Maintain image quality by preventing image upscaling
-
-### Label Settings
-
-Add context to your images with customizable labels:
-- **Toggle Labels**: Show or hide image labels
-- **Font Customization**: Adjust font size and color
-- **Background Control**: Change label background color and opacity
-- **Spacing Adjustment**: Fine-tune label padding
-
-### Sorting Options
-
-Organize your images with multiple sorting methods:
-- **Label Name**: Alphabetical sorting by custom labels
-- **File Name**: Sort by original filenames
-- **Image Size**: Arrange by image dimensions
-- **Sort Direction**: Toggle between ascending and descending order
-
-### Export Capabilities
-
-Share your gallery with flexible export options:
-- **Physical Size**: Set the figure width in mm and the DPI; the resolution is written into the PNG
-- **Presets**: One or two journal columns; draft, photo and line-art resolution
-- **Configuration Save**: Save your layout settings for future use
+Images stay on your computer. Design and roadmap: [docs/superpowers/specs](docs/superpowers/specs).
 
 ## Getting Started
 
@@ -82,15 +50,9 @@ npm run serve   # landing page + app, as in the Docker image
 
 ## Technical Details
 
-TileFlow is built with modern web technologies:
-
-- **React + TypeScript**: Frontend
-- **Vite** and **Vitest**: Build and tests (Node.js 22 or newer)
-- **CSS**: Custom styling
-- **Canvas API**: For high-quality image export
-- **Packery**: For the image layout engine
-- **Draggabilly**: For the image drag and drop functionality
-
+- **React + TypeScript**, built with **Vite**, tested with **Vitest** (Node.js 22 or newer)
+- **SVG** on screen, **Canvas** for PNG export
+- **IndexedDB** autosave, **fflate** for project files
 
 ## Contributing
 
