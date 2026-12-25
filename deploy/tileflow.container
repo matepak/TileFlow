@@ -1,6 +1,6 @@
 # Rootless Quadlet: ~/.config/containers/systemd/tileflow.container
 [Unit]
-Description=TileFlow (tiling.webgrove.pl)
+Description=TileFlow (tile.webgrove.pl)
 
 [Container]
 ContainerName=tileflow

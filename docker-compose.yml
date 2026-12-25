@@ -7,7 +7,7 @@ services:
       - traefik_default
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.tileflow.rule=Host(`tiling.webgrove.pl`)"
+      - "traefik.http.routers.tileflow.rule=Host(`tile.webgrove.pl`)"
       - "traefik.http.routers.tileflow.entrypoints=web"
       - "traefik.http.services.tileflow.loadbalancer.server.port=3000"
 
