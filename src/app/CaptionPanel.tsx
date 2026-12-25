@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { buildCaption, checkFigure, toHtml, toLatex, toMarkdown, toPlain } from '../figure/caption';
+import { buildCaption, checkFigure, toHtml, toLatex, toMarkdown, toPlain, type CaptionExtras } from '../figure/caption';
 import { letterFor } from '../figure/compose';
 import { importMetadata, toCsv } from '../figure/csv';
 import { panelOrder } from '../figure/model';
@@ -11,6 +11,7 @@ import { FileButton } from './controls';
 interface Props {
     figure: Figure;
     order?: string[];
+    extras: CaptionExtras;
     profile: Profile;
     metadata: Metadata;
     assets: Assets;
@@ -18,10 +19,10 @@ interface Props {
     onImport: (metadata: Metadata) => void;
 }
 
-const CaptionPanel = ({ figure, order = panelOrder(figure.layout), profile, metadata, assets, onText, onImport }: Props) => {
+const CaptionPanel = ({ figure, order = panelOrder(figure.layout), extras, profile, metadata, assets, onText, onImport }: Props) => {
     const [status, setStatus] = useState('');
-    const runs = buildCaption(figure, profile, metadata, order);
-    const issues = checkFigure(figure, profile, metadata, order);
+    const runs = buildCaption(figure, profile, metadata, order, extras);
+    const issues = checkFigure(figure, profile, metadata, order, extras);
     const panels = order.map((id, index) => ({
         asset: assets[figure.panels[id].assetId],
         letter: letterFor(index, figure.style.letterStyle) || String(index + 1),
@@ -73,7 +74,7 @@ const CaptionPanel = ({ figure, order = panelOrder(figure.layout), profile, meta
             </p>
             {issues.length > 0 && (
                 <ul className="issues" aria-label="Warnings">
-                    {issues.map(issue => <li key={issue.message}>{issue.message}</li>)}
+                    {issues.map((issue, i) => <li key={i}>{issue.message}</li>)}
                 </ul>
             )}
             <div className="buttons">

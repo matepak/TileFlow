@@ -1,7 +1,8 @@
 import { strFromU8, strToU8, unzip, zip, type Unzipped, type Zippable } from 'fflate';
+import { annotationTypes, colors, units } from './annotations';
 import { panelOrder } from './model';
 import { parseProfile } from './profile';
-import { corners, defaultStyle, letterOrders, letterStyles, type Assets, type Figure, type LayoutNode, type Metadata, type Project, upgradeProject } from './types';
+import { barLabels, corners, defaultStyle, letterOrders, letterStyles, type Assets, type Figure, type LayoutNode, type Metadata, type Project, upgradeProject } from './types';
 
 /** Assets referenced by at least one panel. */
 export const usedAssets = (project: Project, assets: Assets): Assets => {
@@ -19,8 +20,14 @@ export const writeProjectFile = async (project: Project, assets: Assets): Promis
     }
     // Details of images that are no longer used stay out of the file.
     const used = usedAssets(project, assets);
-    const metadata = Object.fromEntries(Object.entries(project.metadata).filter(([id]) => used[id]));
-    files['project.json'] = strToU8(JSON.stringify({ ...project, metadata, assets: list }, null, 2));
+    const inUse = <T>(record: Record<string, T>) => Object.fromEntries(Object.entries(record).filter(([id]) => used[id]));
+    files['project.json'] = strToU8(JSON.stringify({
+        ...project,
+        metadata: inUse(project.metadata),
+        calibrations: inUse(project.calibrations),
+        redactions: inUse(project.redactions),
+        assets: list,
+    }, null, 2));
     const data = await new Promise<Uint8Array>((resolve, reject) =>
         zip(files, (error, out) => (error ? reject(error) : resolve(out))));
     return new Blob([new Uint8Array(data)], { type: 'application/zip' });
@@ -46,23 +53,51 @@ const checkMetadata = (metadata: unknown): Metadata => {
     return metadata as Metadata;
 };
 
+const number = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+const isPoint = (p: unknown) => isRecord(p) && number(p.x) && number(p.y);
+const isRect = (r: unknown) => isRecord(r) && number(r.x) && number(r.y) && number(r.width) && number(r.height)
+    && r.width > 0 && r.height > 0;
+const oneOf = (value: unknown, allowed: readonly unknown[]) => allowed.includes(value);
+
+const checkPanelExtras = ({ annotations, scaleBar, inset }: Record<string, unknown>) => {
+    const annotationOk = (a: unknown) => isRecord(a) && typeof a.id === 'string' && typeof a.meaning === 'string'
+        && oneOf(a.type, annotationTypes) && oneOf(a.color, Object.keys(colors))
+        && (a.text === undefined || typeof a.text === 'string')
+        && Array.isArray(a.points) && a.points.length >= (a.type === 'text' || a.type === 'north' ? 1 : 2)
+        && a.points.every(isPoint);
+    if (annotations !== undefined && !(Array.isArray(annotations) && annotations.every(annotationOk))) throw damaged();
+    if (scaleBar !== undefined && !(isRecord(scaleBar) && number(scaleBar.length) && scaleBar.length > 0
+        && oneOf(scaleBar.unit, Object.keys(units)) && oneOf(scaleBar.corner, corners))) throw damaged();
+    if (inset !== undefined && !(isRecord(inset) && isRect(inset.region) && oneOf(inset.corner, corners)
+        && number(inset.size) && inset.size > 0 && inset.size <= 1)) throw damaged();
+};
+
+const checkImageExtras = (calibrations: unknown = {}, redactions: unknown = {}) => {
+    const calibrated = isRecord(calibrations) && Object.values(calibrations).every(
+        c => isRecord(c) && number(c.unitPerPx) && c.unitPerPx > 0 && oneOf(c.unit, Object.keys(units)));
+    const masked = isRecord(redactions) && Object.values(redactions).every(list => Array.isArray(list) && list.every(isRect));
+    if (!calibrated || !masked) throw damaged();
+    return { calibrations, redactions } as Pick<Project, 'calibrations' | 'redactions'>;
+};
+
 const checkFigure = (figure: unknown, assetIds: Set<string>): Figure => {
     if (!isRecord(figure) || typeof figure.id !== 'string' || typeof figure.name !== 'string'
         || !isRecord(figure.style) || !isRecord(figure.panels)
         || !(figure.layout === null || isLayout(figure.layout))) throw damaged();
     if ([figure.title, figure.note].some(text => text !== undefined && typeof text !== 'string')) throw damaged();
 
-    // Files saved before the letter order existed.
-    figure.style.letterOrder ??= defaultStyle.letterOrder;
+    // Files saved by earlier stages lack the newer settings.
+    figure.style = { ...defaultStyle, ...(figure.style as Record<string, unknown>) };
     for (const [key, fallback] of Object.entries(defaultStyle)) {
-        const value = figure.style[key];
+        const value = (figure.style as Record<string, unknown>)[key];
         if (typeof value !== typeof fallback) throw damaged();
         if (typeof value === 'number' && !(value >= 0 && Number.isFinite(value))) throw damaged();
     }
 
-    if (!(letterStyles as readonly unknown[]).includes(figure.style.letterStyle)
-        || !(letterOrders as readonly unknown[]).includes(figure.style.letterOrder)
-        || !(corners as readonly unknown[]).includes(figure.style.letterPosition)) throw damaged();
+    if (!(letterStyles as readonly unknown[]).includes((figure.style as Record<string, unknown>).letterStyle)
+        || !(letterOrders as readonly unknown[]).includes((figure.style as Record<string, unknown>).letterOrder)
+        || !oneOf((figure.style as Record<string, unknown>).scaleBarLabel, barLabels)
+        || !(corners as readonly unknown[]).includes((figure.style as Record<string, unknown>).letterPosition)) throw damaged();
 
     const ids = panelOrder(figure.layout as LayoutNode | null);
     const panels = figure.panels;
@@ -74,6 +109,7 @@ const checkFigure = (figure: unknown, assetIds: Set<string>): Figure => {
         const inRange = (value: unknown) => typeof value === 'number' && value >= 0 && value <= 1;
         if (!(aspect === null || (typeof aspect === 'number' && aspect > 0))
             || !(typeof zoom === 'number' && zoom >= 1) || !inRange(x) || !inRange(y)) throw damaged();
+        checkPanelExtras(panel);
         if (!assetIds.has(panel.assetId)) throw new Error('The project file has a missing image');
     }
     return figure as unknown as Figure;
@@ -113,6 +149,7 @@ export const readProjectFile = async (file: Blob): Promise<{ project: Project; a
         figures: data.figures.map(f => checkFigure(f, assetIds)),
         profile: data.profile === undefined ? undefined! : parseProfile(data.profile),
         metadata: checkMetadata(data.metadata),
+        ...checkImageExtras(data.calibrations, data.redactions),
     });
     return { project, assets };
 };

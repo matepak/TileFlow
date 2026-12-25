@@ -1,5 +1,6 @@
 import { FONT_FAMILY, type Scene } from '../figure/compose';
 import type { FigureStyle } from '../figure/types';
+import { drawShape } from './drawShape';
 import { exportScale, loadImage, setPngDpi } from '../utils/imageUtils';
 
 export const renderPng = async (scene: Scene, style: FigureStyle, urls: Record<string, string>): Promise<Blob> => {
@@ -15,9 +16,15 @@ export const renderPng = async (scene: Scene, style: FigureStyle, urls: Record<s
     ctx.fillStyle = style.background;
     ctx.fillRect(0, 0, scene.width, scene.height);
 
-    for (const { assetId, rect, source, letter } of scene.panels) {
+    for (const { assetId, rect, source, letter, shapes } of scene.panels) {
         const image = await loadImage(urls[assetId]);
         ctx.drawImage(image, source.x, source.y, source.width, source.height, rect.x, rect.y, rect.width, rect.height);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(rect.x, rect.y, rect.width, rect.height);
+        ctx.clip();
+        for (const shape of shapes) drawShape(ctx, shape, image, scale);
+        ctx.restore();
         if (!letter) continue;
         const { box, text, fontSize } = letter;
         ctx.fillStyle = style.letterBackground;

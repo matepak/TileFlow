@@ -21,6 +21,8 @@ App is available at https://tiling.webgrove.pl/
 - **CSV import** of image details, matched by file name
 - **GBIF name check** on request (only the name is sent)
 - **Consent and word-limit warnings**
+- **Annotations**: arrows, boxes, ellipses, outlines, filled regions, text and north arrow, with a caption legend
+- **Calibrated scale bars**, one magnified inset per panel, and opaque privacy masks
 
 Images stay on your computer. Design and roadmap: [docs/superpowers/specs](docs/superpowers/specs).
 
