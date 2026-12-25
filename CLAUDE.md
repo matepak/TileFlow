@@ -4,7 +4,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-TileFlow is a React-based image gallery application with advanced tiling and layout capabilities. It provides an interactive, responsive image grid system with two layout modes (Row-based and Packery masonry), customizable labels, intelligent sorting, and high-quality canvas export.
+TileFlow composes publication figures for researchers of any field.
+Design: `docs/superpowers/specs/2026-12-25-figure-composer-design.md`.
 
 **Live Demo**: https://tiling.webgrove.pl/
 
@@ -21,13 +22,11 @@ node server.cjs    # Express server (serves landing + React app)
 
 TypeScript + React, built with Vite. Node 22+.
 
-- **components/ImageGallery.tsx** - state hub: images, settings, layout type. Sorted order is derived, never stored.
-- **components/RowDisplay.tsx** - renders the `Scene` computed by `utils/layoutCalculator.ts`
-- **components/PackeryDisplay.tsx** - masonry layout owned by Packery (`hooks/usePackery.ts`); dragging writes the order back and switches sorting to `none`
-- **utils/exportImage.ts** - draws a `Scene` to PNG at a physical width (mm) and DPI, with a pHYs chunk
-- **utils/configUtils.ts** - save/load settings as JSON, validated against the defaults
+- **src/figure/** - pure core, units in mm: `types`, `model` (panel operations), `layout` (row/column tree),
+  `compose` (the `Scene` that screen and export share), `history`, `projectFile`, `storage`
+- **src/app/** - React UI; `FigureView` draws the scene in SVG, `renderPng` on canvas
 
-Image objects hold only source data (`types.ts`); positions live in the `Scene`.
+Source images are never modified; letters are derived from reading order.
 
 ## Key Patterns
 

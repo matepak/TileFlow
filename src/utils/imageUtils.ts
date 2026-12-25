@@ -6,11 +6,6 @@ export const loadImage = (src: string): Promise<HTMLImageElement> =>
         img.src = src;
     });
 
-export const hexToRgba = (hex: string, opacity: number): string => {
-    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
-    return `rgba(${r}, ${g}, ${b}, ${opacity})`;
-};
-
 /** Factor from layout pixels to output pixels for a target physical width. */
 export const exportScale = (layoutWidth: number, widthMm: number, dpi: number): number =>
     Math.round((widthMm / 25.4) * dpi) / layoutWidth;

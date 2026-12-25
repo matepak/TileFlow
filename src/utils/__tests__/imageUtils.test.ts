@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { exportScale, hexToRgba, setPngDpi } from '../imageUtils';
-
-describe('hexToRgba', () => {
-    it('converts hex with opacity', () => expect(hexToRgba('#1A2b3C', 0.8)).toBe('rgba(26, 43, 60, 0.8)'));
-});
+import { exportScale, setPngDpi } from '../imageUtils';
 
 describe('exportScale', () => {
     it('makes the output width depend on mm and dpi, not on the window', () => {
